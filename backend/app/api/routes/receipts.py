@@ -10,9 +10,10 @@ from app.api.deps import get_session
 from app.api.routes.transactions import _ensure_category_matches_type
 from app.core.config import get_settings
 from app.models.account import Account
-from app.models.enums import TransactionType
+from app.models.enums import ImportSource, TransactionType
 from app.models.receipt import ReceiptImport
 from app.models.transaction import Transaction
+from app.services.sber_pdf import build_fingerprint
 from app.schemas.receipt import (
     ReceiptCommitRequest,
     ReceiptCommitResponse,
@@ -142,9 +143,20 @@ async def commit_fiscal_receipt(
     if merchant:
         merchant = merchant[:150]
 
+    # Fingerprint the whole receipt so bank-import S2 can still match on ReceiptImport,
+    # while individual lines get stable fingerprints for transaction-level dedup.
+    fiscal_key = f"{payload.fiscal.fn}:{payload.fiscal.fd}:{payload.fiscal.fp}"
     transactions: list[Transaction] = []
-    for item in payload.items:
+    for line_index, item in enumerate(payload.items):
         await upsert_product_rule(session, item.name, item.category_id)
+        line_fp = build_fingerprint(
+            account_id=payload.account_id,
+            auth_code=f"receipt:{fiscal_key}:{line_index}",
+            operation_date=payload.date,
+            amount=item.amount,
+            is_credit=False,
+            description=item.name,
+        )
         transactions.append(
             Transaction(
                 account_id=payload.account_id,
@@ -155,6 +167,8 @@ async def commit_fiscal_receipt(
                 merchant=merchant,
                 notes=None,
                 date=payload.date,
+                import_fingerprint=line_fp,
+                import_source=ImportSource.RECEIPT,
             )
         )
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { FileUp, Plus, ScanLine, Search, X } from "lucide-react";
+import { Building2, FileUp, Plus, ScanLine, Search, X } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Input";
@@ -149,6 +149,12 @@ export function TransactionsPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link to="/transactions/bank-import" className="flex-1 sm:flex-none">
+            <Button variant="secondary" className="w-full sm:w-auto">
+              <Building2 size={16} />
+              {t("transactions.bankButton")}
+            </Button>
+          </Link>
           <Link to="/transactions/receipt" className="flex-1 sm:flex-none">
             <Button variant="secondary" className="w-full sm:w-auto">
               <ScanLine size={16} />

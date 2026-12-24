@@ -137,6 +137,62 @@ const ru = {
   "transactions.addButton": "Добавить",
   "transactions.importButton": "Импорт CSV",
   "transactions.receiptButton": "Чек",
+  "transactions.bankButton": "Сбер",
+  "transactions.bank.title": "Импорт выписки Сбера",
+  "transactions.bank.subtitle":
+    "PDF из «Выписки и справки» — все операции по счёту за период.",
+  "transactions.bank.back": "К транзакциям",
+  "transactions.bank.howTitle": "Как скачать PDF",
+  "transactions.bank.how1":
+    "Откройте СберБанк Онлайн → поиск → «Выписки и справки».",
+  "transactions.bank.how2":
+    "Выберите «Выписка по счёту дебетовой карты» (или вклад/кредитку).",
+  "transactions.bank.how3":
+    "Укажите продукт и период → Заказать → Посмотреть и сохранить PDF.",
+  "transactions.bank.how4": "Повторите для каждого счёта Aurum отдельно.",
+  "transactions.bank.accountLabel": "Счёт выписки",
+  "transactions.bank.pickAccount": "Выберите счёт…",
+  "transactions.bank.pickAccountFirst":
+    "Сначала выберите счёт, к которому относится эта выписка.",
+  "transactions.bank.counterpartLabel":
+    "Счёт для переводов себе (накопительный)",
+  "transactions.bank.pickCounterpart": "Не выбран…",
+  "transactions.bank.counterpartHint":
+    "Нужен для строк VKLAD↔KARTA. Если один накопительный — можно не выбирать.",
+  "transactions.bank.uploadHint": "Текстовый PDF выписки (не скан и не фото).",
+  "transactions.bank.chooseFile": "Выбрать PDF",
+  "transactions.bank.parseError":
+    "Не удалось разобрать выписку. Проверьте формат файла.",
+  "transactions.bank.period": "Период",
+  "transactions.bank.card": "Карта",
+  "transactions.bank.ops": "Операций в файле",
+  "transactions.bank.willCreate": "К созданию",
+  "transactions.bank.needsReviewCount": "на проверке: {{count}}",
+  "transactions.bank.needsReviewHint":
+    "Строк с низкой уверенностью: {{count}}. Проверьте тип и категорию перед сохранением.",
+  "transactions.bank.missingCategoryCount": "без категории: {{count}}",
+  "transactions.bank.missingCategoryHint":
+    "Без категории: {{count}}. Они подняты наверх — назначьте категорию или пропустите строку.",
+  "transactions.bank.rowMissingCategory":
+    "Нужна категория — строка поднята наверх, пока не назначите.",
+  "transactions.bank.rowNeedsReview":
+    "Автоклассификация не уверена — проверьте вручную.",
+  "transactions.bank.skip": "Пропуск",
+  "transactions.bank.skipReceipt": "Уже покрыто чеком",
+  "transactions.bank.skipDuplicate": "Уже импортировано ранее",
+  "transactions.bank.skipTransferLeg": "Встречная нога перевода уже есть",
+  "transactions.bank.matchedRecurring": "Похоже на регулярный платёж",
+  "transactions.bank.markRecurringDone":
+    "Отметить шаблон выполненным без создания",
+  "transactions.bank.type": "Тип",
+  "transactions.bank.transferTo": "Куда / откуда",
+  "transactions.bank.category": "Категория",
+  "transactions.bank.startOver": "Начать заново",
+  "transactions.bank.commitButton": "Сохранить {{count}} операций",
+  "transactions.bank.commitError": "Не удалось сохранить операции.",
+  "transactions.bank.commitSuccess":
+    "Готово — создано: {{created}}, пропущено: {{skipped}}.",
+  "transactions.bank.importAnother": "Импортировать ещё",
   "transactions.receipt.alreadyImportedBanner":
     "Этот чек уже в системе — повторно сохранить нельзя. Отсканируйте другой или вернитесь к списку.",
   "transactions.receipt.title": "Импорт чека РФ",
@@ -613,6 +669,60 @@ const en: Record<keyof typeof ru, string> = {
   "transactions.addButton": "Add",
   "transactions.importButton": "Import CSV",
   "transactions.receiptButton": "Receipt",
+  "transactions.bankButton": "Sber",
+  "transactions.bank.title": "Import Sber statement",
+  "transactions.bank.subtitle":
+    "PDF from Statements & certificates — every movement on the account for the period.",
+  "transactions.bank.back": "Back to transactions",
+  "transactions.bank.howTitle": "How to download the PDF",
+  "transactions.bank.how1":
+    "Open SberBank Online → search → “Statements & certificates”.",
+  "transactions.bank.how2":
+    "Pick “Debit card account statement” (or deposit/credit card).",
+  "transactions.bank.how3":
+    "Choose the product and period → Order → View and save PDF.",
+  "transactions.bank.how4": "Repeat separately for each Aurum account.",
+  "transactions.bank.accountLabel": "Statement account",
+  "transactions.bank.pickAccount": "Choose an account…",
+  "transactions.bank.pickAccountFirst":
+    "Pick the Aurum account this statement belongs to first.",
+  "transactions.bank.counterpartLabel": "Own-transfer counterpart (savings)",
+  "transactions.bank.pickCounterpart": "Not selected…",
+  "transactions.bank.counterpartHint":
+    "Used for VKLAD↔KARTA rows. If you only have one savings account, you can leave this empty.",
+  "transactions.bank.uploadHint": "Text PDF statement (not a scan or photo).",
+  "transactions.bank.chooseFile": "Choose PDF",
+  "transactions.bank.parseError":
+    "Could not parse the statement. Check the file format.",
+  "transactions.bank.period": "Period",
+  "transactions.bank.card": "Card",
+  "transactions.bank.ops": "Operations in file",
+  "transactions.bank.willCreate": "Will create",
+  "transactions.bank.needsReviewCount": "need review: {{count}}",
+  "transactions.bank.needsReviewHint":
+    "Low-confidence rows: {{count}}. Check type and category before saving.",
+  "transactions.bank.missingCategoryCount": "missing category: {{count}}",
+  "transactions.bank.missingCategoryHint":
+    "Missing category: {{count}}. They are sorted to the top — assign a category or skip the row.",
+  "transactions.bank.rowMissingCategory":
+    "Category required — this row stays on top until you assign one.",
+  "transactions.bank.rowNeedsReview":
+    "Auto-classification is unsure — review manually.",
+  "transactions.bank.skip": "Skip",
+  "transactions.bank.skipReceipt": "Already covered by a receipt",
+  "transactions.bank.skipDuplicate": "Already imported earlier",
+  "transactions.bank.skipTransferLeg": "Opposite transfer leg already exists",
+  "transactions.bank.matchedRecurring": "Looks like a recurring payment",
+  "transactions.bank.markRecurringDone": "Mark template done without creating",
+  "transactions.bank.type": "Type",
+  "transactions.bank.transferTo": "To / from",
+  "transactions.bank.category": "Category",
+  "transactions.bank.startOver": "Start over",
+  "transactions.bank.commitButton": "Save {{count}} operations",
+  "transactions.bank.commitError": "Could not save operations.",
+  "transactions.bank.commitSuccess":
+    "Done — created: {{created}}, skipped: {{skipped}}.",
+  "transactions.bank.importAnother": "Import another",
   "transactions.receipt.alreadyImportedBanner":
     "This receipt is already in the system — it cannot be saved again. Scan another or go back to the list.",
   "transactions.receipt.title": "Import Russian receipt",

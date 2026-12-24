@@ -7,6 +7,7 @@ week never silently back-fills a pile of transactions.
 import calendar
 from datetime import date as date_
 from datetime import timedelta
+from decimal import Decimal
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -29,6 +30,9 @@ _TYPE_TO_CATEGORY_KIND = {
     TransactionType.INCOME: CategoryKind.INCOME,
     TransactionType.EXPENSE: CategoryKind.EXPENSE,
 }
+
+# Bank-import match window around next_due (± days).
+_BANK_DUE_WINDOW_DAYS = 3
 
 
 async def _ensure_category_matches_type(
@@ -165,3 +169,79 @@ async def post_recurring(session: AsyncSession, recurring_id: int) -> RecurringT
     recurring.last_posted_date = today
     await session.commit()
     return _to_read(await _get_or_404(session, recurring_id))
+
+async def skip_recurring(
+    session: AsyncSession, recurring_id: int, *, commit: bool = True
+) -> RecurringTransactionRead:
+    """Advance the schedule past the current next_due without creating a Transaction.
+
+    Sets last_posted_date to the due being skipped so _next_due_date moves forward.
+    Only active templates can be skipped. Pass commit=False when the caller
+    (e.g. bank import commit) owns the surrounding transaction.
+    """
+    recurring = await _get_or_404(session, recurring_id)
+    if not recurring.is_active:
+        raise HTTPException(
+            status_code=400, detail="Cannot skip an inactive recurring transaction"
+        )
+    due = _next_due_date(recurring)
+    recurring.last_posted_date = due
+    if commit:
+        await session.commit()
+    else:
+        await session.flush()
+    return _to_read(await _get_or_404(session, recurring_id))
+
+
+async def list_active_recurring(session: AsyncSession) -> list[RecurringTransaction]:
+    result = await session.execute(
+        select(RecurringTransaction).where(RecurringTransaction.is_active.is_(True))
+    )
+    return list(result.scalars().all())
+
+
+def match_recurring_for_bank_op(
+    templates: list[RecurringTransaction],
+    *,
+    account_id: int,
+    amount: Decimal,
+    txn_type: TransactionType,
+    op_date: date_,
+    description: str,
+    already_matched: set[int] | None = None,
+) -> RecurringTransaction | None:
+    """Best-effort match of a bank operation to an active recurring template.
+
+    Same account / amount / type, next_due within ±3 days of operation_date;
+    prefers rows whose merchant/description overlaps the bank description.
+    """
+    used = already_matched or set()
+    blob = description.lower()
+    scored: list[tuple[int, RecurringTransaction]] = []
+
+    for recurring in templates:
+        if recurring.id in used:
+            continue
+        if recurring.account_id != account_id:
+            continue
+        if recurring.type != txn_type:
+            continue
+        if Decimal(recurring.amount) != amount:
+            continue
+        due = _next_due_date(recurring)
+        if abs((due - op_date).days) > _BANK_DUE_WINDOW_DAYS:
+            continue
+
+        needle = (recurring.merchant or recurring.description or "").strip().lower()
+        overlap = 0
+        if needle:
+            if needle[:8] in blob or needle in blob:
+                overlap = 2
+            elif any(token in blob for token in needle.split() if len(token) > 3):
+                overlap = 1
+        scored.append((overlap, recurring))
+
+    if not scored:
+        return None
+    scored.sort(key=lambda item: (-item[0], item[1].id))
+    return scored[0][1]

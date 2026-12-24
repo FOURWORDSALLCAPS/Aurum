@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from app.models.category import Category
 from app.models.enums import CategoryKind
+from app.services.bank_classify import resolve_or_create_bank_category
 from app.services.category_aliases import (
     index_categories_with_aliases,
     normalize_category_key,
@@ -65,6 +66,61 @@ def test_does_not_overwrite_distinct_same_group_names() -> None:
     )
     assert name_to_id["groceries"] == 10
     assert name_to_id["продукты"] == 77
+
+
+@pytest.mark.asyncio
+async def test_bank_classify_supermarket_hits_groceries(
+    test_sessionmaker, categories
+) -> None:
+    groceries_id = categories["Groceries"]["id"]
+    async with test_sessionmaker() as session:
+        result = await session.execute(
+            select(Category).where(Category.kind == CategoryKind.EXPENSE)
+        )
+        expense_names = index_categories_with_aliases(
+            (c.name, c.id) for c in result.scalars().all()
+        )
+        cid, source = await resolve_or_create_bank_category(
+            session, "Супермаркеты", expense_names
+        )
+        assert cid == groceries_id
+        assert source == "bank_map"
+        await session.rollback()
+
+
+@pytest.mark.asyncio
+async def test_bank_classify_does_not_duplicate_groceries(
+    test_sessionmaker, categories
+) -> None:
+    groceries_id = categories["Groceries"]["id"]
+    async with test_sessionmaker() as session:
+        before = (
+            (
+                await session.execute(
+                    select(Category).where(Category.kind == CategoryKind.EXPENSE)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        before_count = len(before)
+        expense_names = index_categories_with_aliases((c.name, c.id) for c in before)
+        cid, source = await resolve_or_create_bank_category(
+            session, "Супермаркет", expense_names
+        )
+        assert cid == groceries_id
+        assert source == "bank_map"
+        after_count = len(
+            (
+                await session.execute(
+                    select(Category).where(Category.kind == CategoryKind.EXPENSE)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert after_count == before_count
+        await session.rollback()
 
 
 @pytest.mark.asyncio

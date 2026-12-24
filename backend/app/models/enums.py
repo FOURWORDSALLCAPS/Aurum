@@ -23,6 +23,15 @@ class TransactionType(str, enum.Enum):
     TRANSFER = "transfer"
 
 
+class ImportSource(str, enum.Enum):
+    """Where a transaction row originally came from — used for filters and dedup UX."""
+
+    MANUAL = "manual"
+    CSV = "csv"
+    RECEIPT = "receipt"
+    BANK = "bank"
+
+
 class AssetClass(str, enum.Enum):
     """Net-worth categories tracked manually (Cash is derived from Account
     balances instead — see services/net_worth_service.py)."""

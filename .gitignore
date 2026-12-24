@@ -52,3 +52,7 @@ pgdata/
 # Other
 UPDATES.md
 temp/
+
+# Local Sber statement PDFs used only for parser checks — they contain
+# personal account data and must never be committed.
+backend/tests/fixtures/*.pdf

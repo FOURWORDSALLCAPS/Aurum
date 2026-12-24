@@ -63,6 +63,10 @@ Log income, expenses, and transfers across as many accounts as you want, organiz
 ### 🧾 Russian Receipt Import
 Scan a fiscal receipt QR (or paste the QR string / enter FN·FD·FP) — Aurum fetches line items via [proverkacheka.com](https://proverkacheka.com), suggests categories from learned rules and heuristics, and asks you to create a category when it doesn't know where an item belongs. Each line becomes its own expense transaction. Set `AURUM_PROVERKACHEKA_TOKEN` in `.env` (token from your proverkacheka personal cabinet).
 
+### 🏦 Sberbank Statement Import
+Download a personal SberBank Online PDF statement («Выписки и справки») and import it at `/transactions/bank-import`. Aurum classifies every row (purchases, salary, SBP, own VKLAD↔KARTA transfers), skips lines already covered by a fiscal receipt, and lets you review low-confidence rows before commit.
+
+
 ### 📈 Net Worth Engine
 A live net worth timeline (30 days to all-time) aggregating cash and every manually tracked asset — investments, crypto, real estate, vehicles, precious metals — into one number, with a full breakdown by asset class, by how each asset behaves (income / neutral / drain), and by risk level.
 
