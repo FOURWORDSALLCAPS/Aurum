@@ -10,6 +10,7 @@ behaviour. Skip advances last_posted_date without creating a Transaction —
 use it when the bank import (or a manual payment) already covered the period,
 to avoid a double-post for the same due.
 """
+
 import calendar
 from datetime import date as date_
 from datetime import timedelta
@@ -24,7 +25,11 @@ from app.models.category import Category
 from app.models.enums import CategoryKind, RecurringFrequency, TransactionType
 from app.models.recurring import RecurringTransaction
 from app.models.transaction import Transaction
-from app.schemas.recurring import RecurringTransactionCreate, RecurringTransactionRead, RecurringTransactionUpdate
+from app.schemas.recurring import (
+    RecurringTransactionCreate,
+    RecurringTransactionRead,
+    RecurringTransactionUpdate,
+)
 
 _EAGER = (
     selectinload(RecurringTransaction.account),
@@ -90,7 +95,9 @@ def _to_read(recurring: RecurringTransaction) -> RecurringTransactionRead:
         category_color=recurring.category.color if recurring.category else None,
         category_icon=recurring.category.icon if recurring.category else None,
         transfer_account_id=recurring.transfer_account_id,
-        transfer_account_name=recurring.transfer_account.name if recurring.transfer_account else None,
+        transfer_account_name=(
+            recurring.transfer_account.name if recurring.transfer_account else None
+        ),
         type=recurring.type,
         amount=recurring.amount,
         description=recurring.description,
@@ -108,7 +115,9 @@ def _to_read(recurring: RecurringTransaction) -> RecurringTransactionRead:
 
 async def _get_or_404(session: AsyncSession, recurring_id: int) -> RecurringTransaction:
     result = await session.execute(
-        select(RecurringTransaction).options(*_EAGER).where(RecurringTransaction.id == recurring_id)
+        select(RecurringTransaction)
+        .options(*_EAGER)
+        .where(RecurringTransaction.id == recurring_id)
     )
     recurring = result.scalar_one_or_none()
     if recurring is None:
@@ -123,7 +132,9 @@ async def list_recurring(session: AsyncSession) -> list[RecurringTransactionRead
     return [_to_read(row) for row in result.scalars().all()]
 
 
-async def create_recurring(session: AsyncSession, payload: RecurringTransactionCreate) -> RecurringTransactionRead:
+async def create_recurring(
+    session: AsyncSession, payload: RecurringTransactionCreate
+) -> RecurringTransactionRead:
     await _ensure_category_matches_type(session, payload.category_id, payload.type)
     recurring = RecurringTransaction(**payload.model_dump())
     session.add(recurring)
@@ -186,6 +197,7 @@ async def post_recurring(
     recurring.last_posted_date = post_date
     await session.commit()
     return _to_read(await _get_or_404(session, recurring_id))
+
 
 async def skip_recurring(
     session: AsyncSession, recurring_id: int, *, commit: bool = True

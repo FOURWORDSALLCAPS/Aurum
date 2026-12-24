@@ -360,6 +360,8 @@ const ru = {
   "transactions.form.accountLabel": "Счёт",
   "transactions.form.selectAccount": "Выберите счёт",
   "transactions.form.transferAccountLabel": "Счёт назначения",
+  "transactions.form.investmentTransferHint":
+    "Отразите актив вручную на «Капитал» — ROI не связан с этим переводом автоматически.",
   "transactions.form.categoryLabel": "Категория",
   "transactions.form.noCategory": "Без категории",
   "transactions.form.merchantLabel": "Продавец (необязательно)",
@@ -556,6 +558,7 @@ const ru = {
   "category.incomeSectionTitle": "Категории доходов",
   "category.empty": "Категорий пока нет.",
   "category.defaultBadge": "стандартная",
+  "category.defaultCannotDelete": "Стандартные категории нельзя удалить",
   "category.defaultDeleteBlocked": "Стандартную категорию можно удалить только после того, как у неё не останется транзакций.",
   "category.confirmDelete": "Удалить категорию «{{name}}»?\n\nЕё транзакции останутся без категории.",
   "category.kind.expense": "Расход",
@@ -970,6 +973,8 @@ const en: Record<keyof typeof ru, string> = {
   "transactions.form.accountLabel": "Account",
   "transactions.form.selectAccount": "Select account",
   "transactions.form.transferAccountLabel": "Destination account",
+  "transactions.form.investmentTransferHint":
+    "Record the asset manually on Net Worth — ROI is not linked to this transfer automatically.",
   "transactions.form.categoryLabel": "Category",
   "transactions.form.noCategory": "No category",
   "transactions.form.merchantLabel": "Merchant (optional)",
@@ -1166,6 +1171,7 @@ const en: Record<keyof typeof ru, string> = {
   "category.incomeSectionTitle": "Income categories",
   "category.empty": "No categories yet.",
   "category.defaultBadge": "default",
+  "category.defaultCannotDelete": "Default categories cannot be deleted",
   "category.defaultDeleteBlocked": "A default category can only be deleted once it has no transactions left.",
   "category.confirmDelete": "Delete the category “{{name}}”?\n\nIts transactions will be left uncategorized.",
   "category.kind.expense": "Expense",

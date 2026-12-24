@@ -5,7 +5,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_session
 from app.models.category import Category
 from app.models.enums import CategoryKind
-from app.models.transaction import Transaction
 from app.schemas.category import CategoryCreate, CategoryRead, CategoryUpdate
 
 router = APIRouter(prefix="/categories", tags=["categories"])
@@ -76,18 +75,8 @@ async def delete_category(category_id: int, session: AsyncSession = Depends(get_
     if category is None:
         raise HTTPException(status_code=404, detail="Category not found")
     if category.is_default:
-        # A default (seeded) category can be removed once it's unused — but
-        # never while transactions still point at it, or a whole year's
-        # worth of history would silently lose its category (the FK is
-        # ON DELETE SET NULL, so nothing would error, it would just vanish
-        # from every report). A custom category has no such guard: the user
-        # created it and can freely delete it, same as before.
-        has_transaction = (
-            await session.execute(select(Transaction.id).where(Transaction.category_id == category_id).limit(1))
-        ).first()
-        if has_transaction is not None:
-            raise HTTPException(
-                status_code=400, detail="Default categories can only be deleted once they have no transactions"
-            )
+        # Seeded default categories stay protected so a delete cannot wipe a
+        # built-in bucket the rest of the app still expects to exist.
+        raise HTTPException(status_code=400, detail="Default categories cannot be deleted")
     await session.delete(category)
     await session.commit()

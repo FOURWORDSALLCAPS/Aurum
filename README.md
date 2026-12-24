@@ -64,8 +64,7 @@ Log income, expenses, and transfers across as many accounts as you want, organiz
 Scan a fiscal receipt QR (or paste the QR string / enter FN·FD·FP) — Aurum fetches line items via [proverkacheka.com](https://proverkacheka.com), suggests categories from learned rules and heuristics, and asks you to create a category when it doesn't know where an item belongs. Each line becomes its own expense transaction. Set `AURUM_PROVERKACHEKA_TOKEN` in `.env` (token from your proverkacheka personal cabinet).
 
 ### 🏦 Sberbank Statement Import
-Download a personal SberBank Online PDF statement («Выписки и справки») and import it at `/transactions/bank-import`. Aurum classifies every row (purchases, salary, SBP, own VKLAD↔KARTA transfers), skips lines already covered by a fiscal receipt, and lets you review low-confidence rows before commit.
-
+Download a personal SberBank Online PDF statement («Выписки и справки») and import it at `/transactions/bank-import`. Aurum classifies every row (purchases, salary, SBP, own VKLAD↔KARTA transfers), skips lines already covered by a fiscal receipt, and lets you review low-confidence rows before commit. Quick Add on the transactions page covers gaps outside the statement.
 
 ### 📈 Net Worth Engine
 A live net worth timeline (30 days to all-time) aggregating cash and every manually tracked asset — investments, crypto, real estate, vehicles, precious metals — into one number, with a full breakdown by asset class, by how each asset behaves (income / neutral / drain), and by risk level.
@@ -161,7 +160,7 @@ docker compose logs web
 docker compose down          # stop everything, keep your data
 docker compose up -d         # start it again later
 docker compose down -v       # stop AND permanently delete your data — be sure
-git pull && docker compose up -d --build   # update to newer code
+docker compose pull && docker compose up -d --build   # update to newer code
 ```
 
 Your data lives in a Docker named volume (`aurum_pgdata`), not in the repo folder — it survives `docker compose down`, image rebuilds, and `git pull`. It's only gone if you explicitly run `docker compose down -v` or delete the volume yourself. For anything short of that, use the in-app **Settings → Backup & Restore** to export a JSON snapshot of everything before making risky changes.
@@ -198,7 +197,7 @@ Aurum is built in the open, for everyone. Contributions of all kinds are welcome
 
 Aurum is released under the [PolyForm Noncommercial License 1.0.0](LICENSE).
 
-In plain terms: you can read the code, self-host it, modify it, and use it for any personal, educational, or noncommercial purpose, for free, forever. What you can't do is take it (or a modified version of it) and sell it, host it as a paid service for others, or otherwise build a commercial product on top of it. This is **not** an OSI-approved open source license — it's **source-available**. See the [LICENSE](LICENSE) file for the exact terms, and open an [Issue](../../issues) if you have a use case you're not sure is covered.
+In plain terms: you can read the code, self-host it, modify it, and use it for any personal, educational, or noncommercial purpose, for free, forever. What you can't do is take it (or a modified version of it) and sell it, host it as a paid service for others, or otherwise build a commercial product on top of it. This is **not** an OSI-approved open source license — it's **source-available**. See the [LICENSE](LICENSE) file for the exact terms, and open a [Discussion](../../discussions) if you have a use case you're not sure is covered.
 
 ## ❤️ Support Aurum
 
