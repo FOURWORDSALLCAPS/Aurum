@@ -39,6 +39,27 @@ def transfer_rule_violation(
     return None
 
 
+def validate_transaction_shape(
+    *,
+    type: TransactionType,
+    account_id: int,
+    transfer_account_id: int | None,
+    category_id: int | None,
+) -> None:
+    """Shared create/update rules for type ↔ category ↔ transfer destination.
+
+    Raises ValueError with the same messages transfer_rule_violation returns,
+    so PATCH after merge and POST create stay in lockstep.
+    """
+    violation = transfer_rule_violation(
+        type=type,
+        account_id=account_id,
+        transfer_account_id=transfer_account_id,
+        category_id=category_id,
+    )
+    if violation:
+        raise ValueError(violation)
+
 
 class TransactionFields(BaseModel):
     """A transaction's shape, without the rules that only make sense while
@@ -112,6 +133,8 @@ class TransactionRead(TransactionFields):
 
     id: int
     account: AccountRead
+    # Eager-loaded destination for transfer rows — null for income/expense.
+    transfer_account: AccountRead | None = None
     category: CategoryRead | None = None
     tags: list[TagRead] = Field(default_factory=list)
 
@@ -134,3 +157,22 @@ class TransactionBulkCreate(BaseModel):
 
 class TransactionBulkCreateResult(BaseModel):
     created: int
+
+
+class TransactionBulkRecategorize(BaseModel):
+    """Assign (or clear) category_id on selected non-transfer rows."""
+
+    ids: list[int] = Field(min_length=1, max_length=500)
+    category_id: int | None = None
+
+
+class TransactionBulkRecategorizeResult(BaseModel):
+    updated: int
+
+
+class TransactionBulkDelete(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=500)
+
+
+class TransactionBulkDeleteResult(BaseModel):
+    deleted: int

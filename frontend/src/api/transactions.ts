@@ -1,5 +1,10 @@
 import { api } from "@/api/client";
-import type { Transaction, TransactionInput, TransactionPage } from "@/types";
+import type {
+  ImportSource,
+  Transaction,
+  TransactionInput,
+  TransactionPage,
+} from "@/types";
 
 export type TransactionSort = "date_desc" | "amount_desc" | "amount_asc";
 
@@ -12,6 +17,8 @@ export interface TransactionFilters {
   category_id?: number;
   tag_id?: number;
   type?: string;
+  uncategorized?: boolean;
+  import_source?: ImportSource;
   search?: string;
   sort?: TransactionSort;
   page?: number;
@@ -52,6 +59,19 @@ export function fetchTransactionYears() {
   return api.get<number[]>("/transactions/years");
 }
 
+export interface RecentMerchant {
+  label: string;
+  category_id: number | null;
+  type: "income" | "expense" | "transfer";
+  account_id: number | null;
+}
+
+export function fetchRecentMerchants(limit = 8) {
+  return api.get<{ items: RecentMerchant[] }>(
+    `/transactions/recent-merchants?limit=${limit}`,
+  );
+}
+
 export function createTransaction(input: TransactionInput) {
   return api.post<Transaction>("/transactions", input);
 }
@@ -68,4 +88,18 @@ export function updateTransaction(id: number, input: Partial<TransactionInput>) 
 
 export function deleteTransaction(id: number) {
   return api.delete<void>(`/transactions/${id}`);
+}
+
+export function bulkRecategorizeTransactions(
+  ids: number[],
+  category_id: number | null,
+) {
+  return api.post<{ updated: number }>("/transactions/bulk-update", {
+    ids,
+    category_id,
+  });
+}
+
+export function bulkDeleteTransactions(ids: number[]) {
+  return api.post<{ deleted: number }>("/transactions/bulk-delete", { ids });
 }

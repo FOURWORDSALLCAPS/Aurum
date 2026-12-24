@@ -33,7 +33,7 @@ MAX_LOOKBACK_MONTHS = 24
 # Accounts where a big, untouched balance means money isn't working — a
 # credit card balance isn't "your cash", an investment account is already
 # invested, and OTHER is too ambiguous to guess at.
-_IDLE_CASH_ACCOUNT_TYPES = (AccountType.CHECKING, AccountType.DEBIT_CARD, AccountType.SAVINGS, AccountType.CASH)
+_IDLE_CASH_ACCOUNT_TYPES = (AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH)
 
 
 def _previous_month(year: int, month: int) -> tuple[int, int]:
@@ -165,6 +165,8 @@ async def get_financial_alerts(session: AsyncSession) -> AlertsResponse:
         )
 
     today = date.today()
+    # budget_exceeded uses get_budget_status rollup (parent budgets include
+    # child spend) — no separate category expansion here.
     budget_status = await get_budget_status(session, today.year, today.month)
     over_budget_count = sum(1 for item in budget_status.items if item.is_over_budget)
     if over_budget_count > 0:

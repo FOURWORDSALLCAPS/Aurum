@@ -1,4 +1,16 @@
-import { Archive, ArchiveRestore, Banknote, CreditCard, Package, Pencil, PiggyBank, TrendingUp, Trash2, Wallet, type LucideIcon } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  Banknote,
+  CreditCard,
+  Package,
+  Pencil,
+  PiggyBank,
+  TrendingUp,
+  Trash2,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
 import { formatCurrency } from "@/lib/format";
 import { useTranslation, type TranslationKey } from "@/lib/i18n";
 import type { Account, AccountType, AccountWithBalance } from "@/types";
@@ -12,7 +24,6 @@ interface AccountListProps {
 
 const TYPE_ICONS: Record<AccountType, LucideIcon> = {
   checking: Wallet,
-  debit_card: CreditCard,
   savings: PiggyBank,
   credit_card: CreditCard,
   cash: Banknote,
@@ -20,72 +31,115 @@ const TYPE_ICONS: Record<AccountType, LucideIcon> = {
   other: Package,
 };
 
-export function AccountList({ items, onEdit, onToggleArchived, onDelete }: AccountListProps) {
+export function AccountList({
+  items,
+  onEdit,
+  onToggleArchived,
+  onDelete,
+}: AccountListProps) {
   const { t } = useTranslation();
 
   if (items.length === 0) {
-    return <p className="py-10 text-center text-sm text-text-muted">{t("account.empty")}</p>;
+    return (
+      <p className="py-10 text-center text-sm text-text-muted">
+        {t("account.empty")}
+      </p>
+    );
   }
 
-  return (
-    <ul className="divide-y divide-gridline">
-      {items.map((account) => {
-        const Icon = TYPE_ICONS[account.type];
-        const balance = Number(account.balance);
+  // Naive sum for the footer — amounts are not FX-converted (no engine).
+  const total = items.reduce(
+    (sum, account) => sum + Number(account.balance),
+    0,
+  );
 
-        return (
-          <li key={account.id} className={`flex items-center gap-3 py-3 ${account.is_archived ? "opacity-50" : ""}`}>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2">
-              <Icon size={16} className="text-text-secondary" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5 truncate text-sm font-medium text-text-primary">
-                {account.name}
-                {account.is_archived && (
-                  <span className="shrink-0 rounded bg-surface-2 px-1 py-0.5 text-[10px] leading-none text-text-muted">
-                    {t("account.archivedBadge")}
-                  </span>
-                )}
-              </span>
-              <span className="block truncate text-xs text-text-muted">
-                {t(`account.type.${account.type}` as TranslationKey)}
-              </span>
-            </span>
-            <span
-              className="shrink-0 text-sm font-medium tabular-nums"
-              style={{ color: balance < 0 ? "var(--danger)" : "var(--text-primary)" }}
+  return (
+    <div>
+      <ul className="divide-y divide-gridline">
+        {items.map((account) => {
+          const Icon = TYPE_ICONS[account.type];
+          const balance = Number(account.balance);
+
+          return (
+            <li
+              key={account.id}
+              className={`flex items-center gap-3 py-3 ${account.is_archived ? "opacity-50" : ""}`}
             >
-              {formatCurrency(balance)}
-            </span>
-            <span className="flex shrink-0 gap-1">
-              <button
-                type="button"
-                aria-label={account.is_archived ? t("account.unarchiveLabel") : t("account.archiveLabel")}
-                onClick={() => onToggleArchived(account)}
-                className="rounded-md p-1.5 text-text-muted hover:bg-surface-2 hover:text-text-primary"
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2">
+                <Icon size={16} className="text-text-secondary" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 truncate text-sm font-medium text-text-primary">
+                  {account.name}
+                  {account.is_archived && (
+                    <span className="shrink-0 rounded bg-surface-2 px-1 py-0.5 text-[10px] leading-none text-text-muted">
+                      {t("account.archivedBadge")}
+                    </span>
+                  )}
+                </span>
+                <span className="block truncate text-xs text-text-muted">
+                  {t(`account.type.${account.type}` as TranslationKey)} ·{" "}
+                  {account.currency}
+                </span>
+              </span>
+              <span
+                className="shrink-0 text-sm font-medium tabular-nums"
+                style={{
+                  color: balance < 0 ? "var(--danger)" : "var(--text-primary)",
+                }}
               >
-                {account.is_archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
-              </button>
-              <button
-                type="button"
-                aria-label={t("common.edit")}
-                onClick={() => onEdit(account)}
-                className="rounded-md p-1.5 text-text-muted hover:bg-surface-2 hover:text-text-primary"
-              >
-                <Pencil size={15} />
-              </button>
-              <button
-                type="button"
-                aria-label={t("common.delete")}
-                onClick={() => onDelete(account)}
-                className="rounded-md p-1.5 text-text-muted hover:bg-surface-2 hover:text-danger"
-              >
-                <Trash2 size={15} />
-              </button>
-            </span>
-          </li>
-        );
-      })}
-    </ul>
+                {formatCurrency(balance, account.currency)}
+              </span>
+              <span className="flex shrink-0 gap-1">
+                <button
+                  type="button"
+                  aria-label={
+                    account.is_archived
+                      ? t("account.unarchiveLabel")
+                      : t("account.archiveLabel")
+                  }
+                  onClick={() => onToggleArchived(account)}
+                  className="rounded-md p-1.5 text-text-muted hover:bg-surface-2 hover:text-text-primary"
+                >
+                  {account.is_archived ? (
+                    <ArchiveRestore size={15} />
+                  ) : (
+                    <Archive size={15} />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  aria-label={t("common.edit")}
+                  onClick={() => onEdit(account)}
+                  className="rounded-md p-1.5 text-text-muted hover:bg-surface-2 hover:text-text-primary"
+                >
+                  <Pencil size={15} />
+                </button>
+                <button
+                  type="button"
+                  aria-label={t("common.delete")}
+                  onClick={() => onDelete(account)}
+                  className="rounded-md p-1.5 text-text-muted hover:bg-surface-2 hover:text-danger"
+                >
+                  <Trash2 size={15} />
+                </button>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="mt-3 border-t border-gridline pt-3">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-sm font-medium text-text-primary">
+            {t("account.totalsLabel")}
+          </span>
+          <span className="text-sm font-medium tabular-nums text-text-primary">
+            {formatCurrency(total)}
+          </span>
+        </div>
+        <p className="mt-1 text-xs text-text-muted">{t("account.fxWarning")}</p>
+      </div>
+    </div>
   );
 }

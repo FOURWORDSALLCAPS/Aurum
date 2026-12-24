@@ -1,24 +1,44 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createAccount, deleteAccount, fetchAccounts, updateAccount } from "@/api/accounts";
+import {
+  createAccount,
+  deleteAccount,
+  fetchAccounts,
+  updateAccount,
+} from "@/api/accounts";
 import type { AccountInput } from "@/types";
 
 export function useAccounts(includeArchived = false) {
-  return useQuery({ queryKey: ["accounts", includeArchived], queryFn: () => fetchAccounts(includeArchived) });
+  return useQuery({
+    queryKey: ["accounts", includeArchived],
+    queryFn: () => fetchAccounts(includeArchived),
+  });
 }
 
 export function useCreateAccount() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: AccountInput) => createAccount(input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["accounts"] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["accounts"] });
+      // Opening balance (if any) posts a Transaction — refresh derived views.
+      queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["net-worth-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["cash-flow"] });
+    },
   });
 }
 
 export function useUpdateAccount() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, input }: { id: number; input: Partial<AccountInput> & { is_archived?: boolean } }) =>
-      updateAccount(id, input),
+    mutationFn: ({
+      id,
+      input,
+    }: {
+      id: number;
+      input: Partial<AccountInput> & { is_archived?: boolean };
+    }) => updateAccount(id, input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["accounts"] }),
   });
 }

@@ -1,9 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   bulkCreateTransactions,
+  bulkDeleteTransactions,
+  bulkRecategorizeTransactions,
   createTransaction,
   deleteTransaction,
   fetchAllTransactionsInRange,
+  fetchRecentMerchants,
   fetchTransactions,
   fetchTransactionYears,
   updateTransaction,
@@ -29,6 +32,7 @@ function useInvalidateAfterTransactionChange() {
     queryClient.invalidateQueries({ queryKey: ["financial-alerts"] });
     queryClient.invalidateQueries({ queryKey: ["advice"] });
     queryClient.invalidateQueries({ queryKey: ["cash-flow"] });
+    queryClient.invalidateQueries({ queryKey: ["recent-merchants"] });
   };
 }
 
@@ -61,6 +65,13 @@ export function useTransactionYears() {
   });
 }
 
+export function useRecentMerchants() {
+  return useQuery({
+    queryKey: ["recent-merchants"],
+    queryFn: () => fetchRecentMerchants(8),
+  });
+}
+
 export function useCreateTransaction() {
   const invalidate = useInvalidateAfterTransactionChange();
   return useMutation({
@@ -90,6 +101,28 @@ export function useDeleteTransaction() {
   const invalidate = useInvalidateAfterTransactionChange();
   return useMutation({
     mutationFn: (id: number) => deleteTransaction(id),
+    onSuccess: invalidate,
+  });
+}
+
+export function useBulkRecategorizeTransactions() {
+  const invalidate = useInvalidateAfterTransactionChange();
+  return useMutation({
+    mutationFn: ({
+      ids,
+      category_id,
+    }: {
+      ids: number[];
+      category_id: number | null;
+    }) => bulkRecategorizeTransactions(ids, category_id),
+    onSuccess: invalidate,
+  });
+}
+
+export function useBulkDeleteTransactions() {
+  const invalidate = useInvalidateAfterTransactionChange();
+  return useMutation({
+    mutationFn: (ids: number[]) => bulkDeleteTransactions(ids),
     onSuccess: invalidate,
   });
 }

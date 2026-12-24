@@ -17,7 +17,12 @@ interface BudgetFormModalProps {
   excludeCategoryIds: number[];
 }
 
-export function BudgetFormModal({ open, onClose, budget, excludeCategoryIds }: BudgetFormModalProps) {
+export function BudgetFormModal({
+  open,
+  onClose,
+  budget,
+  excludeCategoryIds,
+}: BudgetFormModalProps) {
   const { t, language } = useTranslation();
   const { data: categories } = useCategories();
   const createBudget = useCreateBudget();
@@ -28,8 +33,35 @@ export function BudgetFormModal({ open, onClose, budget, excludeCategoryIds }: B
   const [error, setError] = useState<string | null>(null);
 
   const availableCategories = (categories ?? [])
-    .filter((category) => category.kind === "expense" && !excludeCategoryIds.includes(category.id))
-    .sort((a, b) => translateCategoryName(a.name).localeCompare(translateCategoryName(b.name), language));
+    .filter(
+      (category) =>
+        category.kind === "expense" &&
+        !excludeCategoryIds.includes(category.id),
+    )
+    .sort((a, b) =>
+      translateCategoryName(a.name).localeCompare(
+        translateCategoryName(b.name),
+        language,
+      ),
+    );
+
+  // Soft warn when the selected category's parent or a child already has a
+  // budget — backend will reject the create; warn before submit from the
+  // already-loaded budgets list + categories tree.
+  let parentChildConflict = false;
+  if (!budget && categoryId && categories) {
+    const selectedId = Number(categoryId);
+    const selected = categories.find((category) => category.id === selectedId);
+    if (selected) {
+      const budgeted = new Set(excludeCategoryIds);
+      parentChildConflict =
+        (selected.parent_id != null && budgeted.has(selected.parent_id)) ||
+        categories.some(
+          (category) =>
+            category.parent_id === selectedId && budgeted.has(category.id),
+        );
+    }
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -37,7 +69,9 @@ export function BudgetFormModal({ open, onClose, budget, excludeCategoryIds }: B
       setCategoryId(String(budget.category_id));
       setMonthlyLimit(budget.monthly_limit);
     } else {
-      setCategoryId(availableCategories[0] ? String(availableCategories[0].id) : "");
+      setCategoryId(
+        availableCategories[0] ? String(availableCategories[0].id) : "",
+      );
       setMonthlyLimit("");
     }
     setError(null);
@@ -55,7 +89,10 @@ export function BudgetFormModal({ open, onClose, budget, excludeCategoryIds }: B
       if (budget) {
         await updateBudget.mutateAsync({ id: budget.id, monthlyLimit });
       } else {
-        await createBudget.mutateAsync({ category_id: Number(categoryId), monthly_limit: monthlyLimit });
+        await createBudget.mutateAsync({
+          category_id: Number(categoryId),
+          monthly_limit: monthlyLimit,
+        });
       }
       onClose();
     } catch {
@@ -64,16 +101,31 @@ export function BudgetFormModal({ open, onClose, budget, excludeCategoryIds }: B
   }
 
   return (
-    <Dialog open={open} onClose={onClose} title={budget ? t("budget.form.editTitle") : t("budget.form.newTitle")}>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={budget ? t("budget.form.editTitle") : t("budget.form.newTitle")}
+    >
       <form onSubmit={handleSubmit} className="space-y-3">
         <div>
-          <Label htmlFor="budget-category">{t("budget.form.categoryLabel")}</Label>
+          <Label htmlFor="budget-category">
+            {t("budget.form.categoryLabel")}
+          </Label>
           {budget ? (
-            <p className="text-sm text-text-primary">{translateCategoryName(budget.category_name)}</p>
+            <p className="text-sm text-text-primary">
+              {translateCategoryName(budget.category_name)}
+            </p>
           ) : availableCategories.length === 0 ? (
-            <p className="text-sm text-text-muted">{t("budget.form.noCategoriesAvailable")}</p>
+            <p className="text-sm text-text-muted">
+              {t("budget.form.noCategoriesAvailable")}
+            </p>
           ) : (
-            <Select id="budget-category" required value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
+            <Select
+              id="budget-category"
+              required
+              value={categoryId}
+              onChange={(event) => setCategoryId(event.target.value)}
+            >
               {availableCategories.map((category) => (
                 <option key={category.id} value={category.id}>
                   {translateCategoryName(category.name)}
@@ -82,6 +134,12 @@ export function BudgetFormModal({ open, onClose, budget, excludeCategoryIds }: B
             </Select>
           )}
         </div>
+
+        {parentChildConflict && (
+          <p className="text-sm text-amber-700 dark:text-amber-400">
+            {t("budget.form.parentChildConflict")}
+          </p>
+        )}
 
         <div>
           <Label htmlFor="budget-limit">{t("budget.form.limitLabel")}</Label>
@@ -102,7 +160,10 @@ export function BudgetFormModal({ open, onClose, budget, excludeCategoryIds }: B
           <Button type="button" variant="ghost" onClick={onClose}>
             {t("common.cancel")}
           </Button>
-          <Button type="submit" disabled={isSaving || (!budget && availableCategories.length === 0)}>
+          <Button
+            type="submit"
+            disabled={isSaving || (!budget && availableCategories.length === 0)}
+          >
             {isSaving ? t("common.saving") : t("common.save")}
           </Button>
         </div>

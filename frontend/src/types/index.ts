@@ -1,6 +1,8 @@
-export type AccountType = "checking" | "debit_card" | "savings" | "credit_card" | "cash" | "investment" | "other";
+export type AccountType =
+  "checking" | "savings" | "credit_card" | "cash" | "investment" | "other";
 export type CategoryKind = "income" | "expense";
 export type TransactionType = "income" | "expense" | "transfer";
+export type ImportSource = "manual" | "csv" | "receipt" | "bank";
 export type RecurringFrequency = "weekly" | "monthly" | "yearly";
 
 export interface Account {
@@ -24,6 +26,12 @@ export interface AccountWithBalance extends Account {
 export interface AccountInput {
   name: string;
   type: AccountType;
+  // ISO 4217; defaults to app primary currency on create when omitted.
+  currency?: string;
+  // Create-only: backend posts an "Opening balance" income/expense txn.
+  // Omitted on edit / PATCH so we never silently duplicate opening rows.
+  opening_balance?: string;
+  opening_date?: string;
 }
 
 export interface Category {
@@ -75,6 +83,8 @@ export interface Transaction {
   notes: string | null;
   date: string;
   account: Account;
+  // Eager-loaded destination for transfer rows — null for income/expense.
+  transfer_account: Account | null;
   category: Category | null;
   tags: Tag[];
 }

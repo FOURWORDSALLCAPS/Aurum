@@ -6,6 +6,7 @@ import {
   Car,
   Clapperboard,
   Code,
+  CreditCard,
   Dumbbell,
   Gamepad2,
   Gem,
@@ -82,6 +83,7 @@ const ICON_MAP: Record<string, LucideIcon> = {
   // generic video-camera icon is the closest available stand-in.
   youtube: Video,
   "zap-off": ZapOff,
+  "credit-card": CreditCard,
 };
 
 export function getCategoryIcon(icon: string | null | undefined): LucideIcon {

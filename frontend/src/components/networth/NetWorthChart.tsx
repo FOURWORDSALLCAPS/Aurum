@@ -1,8 +1,19 @@
-import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Area,
+  AreaChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { RangeSelector } from "@/components/layout/RangeSelector";
-import { formatCurrency, formatSignedCurrency, getIntlLocale } from "@/lib/format";
+import {
+  formatCurrency,
+  formatSignedCurrency,
+  getIntlLocale,
+} from "@/lib/format";
 import { useTranslation } from "@/lib/i18n";
 import type { NetWorthRange, NetWorthSummary } from "@/types";
 
@@ -14,9 +25,11 @@ interface NetWorthChartProps {
 }
 
 function formatAxisDate(iso: string): string {
-  return new Intl.DateTimeFormat(getIntlLocale(), { month: "short", day: "numeric", year: "numeric" }).format(
-    new Date(`${iso}T00:00:00`)
-  );
+  return new Intl.DateTimeFormat(getIntlLocale(), {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date(`${iso}T00:00:00`));
 }
 
 /** Jan-1 of every year strictly inside the range, so a multi-year chart gets
@@ -39,22 +52,39 @@ function computeYearTicks(dates: string[]): string[] {
   return ticks;
 }
 
-function ChartTooltip({ active, payload }: { active?: boolean; payload?: Array<{ payload: { date: string; value: number } }> }) {
+function ChartTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload: { date: string; value: number } }>;
+}) {
   if (!active || !payload?.length) return null;
   const point = payload[0].payload;
   return (
     <div className="rounded-lg border border-border bg-surface-1 px-3 py-2 text-sm shadow-md">
       <p className="text-text-muted">{formatAxisDate(point.date)}</p>
-      <p className="font-medium text-text-primary">{formatCurrency(point.value)}</p>
+      <p className="font-medium text-text-primary">
+        {formatCurrency(point.value)}
+      </p>
     </div>
   );
 }
 
-export function NetWorthChart({ summary, isLoading, range, onRangeChange }: NetWorthChartProps) {
+export function NetWorthChart({
+  summary,
+  isLoading,
+  range,
+  onRangeChange,
+}: NetWorthChartProps) {
   const { t } = useTranslation();
   const isPositive = summary ? Number(summary.change_amount) >= 0 : true;
   const trendColor = isPositive ? "var(--success)" : "var(--danger)";
-  const chartData = summary?.series.map((point) => ({ date: point.date, value: Number(point.value) })) ?? [];
+  const chartData =
+    summary?.series.map((point) => ({
+      date: point.date,
+      value: Number(point.value),
+    })) ?? [];
   const yearTicks = computeYearTicks(chartData.map((point) => point.date));
 
   return (
@@ -72,10 +102,16 @@ export function NetWorthChart({ summary, isLoading, range, onRangeChange }: NetW
             >
               {isPositive ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
               {formatSignedCurrency(summary.change_amount)}
-              {summary.change_percent !== null && ` (${isPositive ? "+" : ""}${summary.change_percent.toFixed(1)}%)`}
-              <span className="font-normal text-text-muted">{t("netWorth.periodSuffix")}</span>
+              {summary.change_percent !== null &&
+                ` (${isPositive ? "+" : ""}${summary.change_percent.toFixed(1)}%)`}
+              <span className="font-normal text-text-muted">
+                {t("netWorth.periodSuffix")}
+              </span>
             </p>
           )}
+          <p className="mt-1.5 max-w-md text-xs text-text-muted">
+            {t("netWorth.fxWarning")}
+          </p>
         </div>
         <RangeSelector value={range} onChange={onRangeChange} />
       </CardHeader>
@@ -87,11 +123,22 @@ export function NetWorthChart({ summary, isLoading, range, onRangeChange }: NetW
             </div>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={chartData} margin={{ top: 8, right: 4, bottom: 0, left: 4 }}>
+              <AreaChart
+                data={chartData}
+                margin={{ top: 8, right: 4, bottom: 0, left: 4 }}
+              >
                 <defs>
                   <linearGradient id="netWorthFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={trendColor} stopOpacity={0.18} />
-                    <stop offset="100%" stopColor={trendColor} stopOpacity={0} />
+                    <stop
+                      offset="0%"
+                      stopColor={trendColor}
+                      stopOpacity={0.18}
+                    />
+                    <stop
+                      offset="100%"
+                      stopColor={trendColor}
+                      stopOpacity={0}
+                    />
                   </linearGradient>
                 </defs>
                 <YAxis hide domain={["auto", "auto"]} />
@@ -107,7 +154,10 @@ export function NetWorthChart({ summary, isLoading, range, onRangeChange }: NetW
                     interval="preserveStartEnd"
                   />
                 )}
-                <Tooltip content={<ChartTooltip />} cursor={{ stroke: "var(--gridline)", strokeWidth: 1 }} />
+                <Tooltip
+                  content={<ChartTooltip />}
+                  cursor={{ stroke: "var(--gridline)", strokeWidth: 1 }}
+                />
                 <Area
                   type="monotone"
                   dataKey="value"

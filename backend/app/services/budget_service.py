@@ -3,7 +3,6 @@ get_budget_status(), which compares each limit against actual spend for a
 given month — the data behind the Budget page's progress bars and the
 budget_exceeded proactive alert (services/insights_service.py)."""
 import calendar
-from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 
@@ -17,6 +16,7 @@ from app.models.category import Category
 from app.models.enums import CategoryKind, TransactionType
 from app.models.transaction import Transaction
 from app.schemas.budget import BudgetCreate, BudgetStatus, BudgetStatusResponse, BudgetUpdate
+from app.services.category_rollup import category_ids_with_children, expand_category_ids
 
 _EAGER = (selectinload(Budget.category),)
 
@@ -31,6 +31,32 @@ async def list_budgets(session: AsyncSession) -> list[Budget]:
     return list(result.scalars().all())
 
 
+async def _reject_parent_child_budget_conflict(session: AsyncSession, category: Category) -> None:
+    """Reject when an ancestor or any child already has a budget (one budget per branch)."""
+    budgeted_ids = {row[0] for row in (await session.execute(select(Budget.category_id))).all()}
+    if not budgeted_ids:
+        return
+
+    if category.parent_id is not None and category.parent_id in budgeted_ids:
+        parent = await session.get(Category, category.parent_id)
+        parent_name = parent.name if parent is not None else str(category.parent_id)
+        raise HTTPException(
+            status_code=400,
+            detail=f"'{category.name}' is under '{parent_name}', which already has a budget",
+        )
+
+    if category.parent_id is None:
+        child_rows = (
+            await session.execute(select(Category.id, Category.name).where(Category.parent_id == category.id))
+        ).all()
+        for child_id, child_name in child_rows:
+            if child_id in budgeted_ids:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"'{child_name}' (under '{category.name}') already has a budget",
+                )
+
+
 async def create_budget(session: AsyncSession, payload: BudgetCreate) -> Budget:
     category = await session.get(Category, payload.category_id)
     if category is None:
@@ -41,6 +67,8 @@ async def create_budget(session: AsyncSession, payload: BudgetCreate) -> Budget:
     existing = await session.execute(select(Budget).where(Budget.category_id == payload.category_id))
     if existing.scalar_one_or_none() is not None:
         raise HTTPException(status_code=400, detail=f"'{category.name}' already has a budget")
+
+    await _reject_parent_child_budget_conflict(session, category)
 
     budget = Budget(category_id=payload.category_id, monthly_limit=payload.monthly_limit)
     session.add(budget)
@@ -74,42 +102,30 @@ async def get_budget_status(session: AsyncSession, year: int, month: int) -> Bud
     if not budgets:
         return BudgetStatusResponse(year=year, month=month, items=[])
 
-    # A budget on a top-level category covers its subcategories too — the
-    # same rollup the Dashboard breakdown and the category report already do
-    # (coalesce(parent_id, id) in dashboard_service/reports_service).
-    # Counting only exact category_id matches meant a month could read as 900
-    # spent on the Dashboard and 0 against its own budget. A subcategory that
-    # has a budget of its own still tracks its own spending: both bars move,
-    # each against its own limit.
-    budget_category_ids = [b.category_id for b in budgets]
-    children_by_parent: dict[int, list[int]] = defaultdict(list)
-    child_rows = await session.execute(
-        select(Category.id, Category.parent_id).where(Category.parent_id.in_(budget_category_ids))
-    )
-    for child_id, parent_id in child_rows.all():
-        children_by_parent[parent_id].append(child_id)
+    # Expand each budget's category with children so a parent budget counts
+    # child-category spend (same rollup as Reports / Dashboard). insights_service
+    # budget_exceeded alerts reuse this status — no separate rollup there.
+    budget_category_ids: dict[int, list[int]] = {}
+    for budget in budgets:
+        budget_category_ids[budget.id] = await category_ids_with_children(session, budget.category)
 
-    counted_ids = set(budget_category_ids).union(
-        child_id for children in children_by_parent.values() for child_id in children
-    )
-    stmt = (
+    spend_ids = await expand_category_ids(session, [b.category_id for b in budgets])
+    spent_stmt = (
         select(Transaction.category_id, func.coalesce(func.sum(Transaction.amount), 0))
         .where(
-            Transaction.category_id.in_(counted_ids),
+            Transaction.category_id.in_(spend_ids),
             Transaction.type == TransactionType.EXPENSE,
             Transaction.date >= start,
             Transaction.date <= end,
         )
         .group_by(Transaction.category_id)
     )
-    spent_by_category: dict[int, Decimal] = defaultdict(Decimal)
-    for category_id, amount in (await session.execute(stmt)).all():
-        spent_by_category[category_id] += amount
+    spent_by_category: dict[int, Decimal] = {row[0]: row[1] for row in (await session.execute(spent_stmt)).all()}
 
     items = []
     for budget in budgets:
-        spent = spent_by_category.get(budget.category_id, Decimal("0")) + sum(
-            (spent_by_category.get(child_id, Decimal("0")) for child_id in children_by_parent[budget.category_id]),
+        spent = sum(
+            (spent_by_category.get(cid, Decimal("0")) for cid in budget_category_ids[budget.id]),
             Decimal("0"),
         )
         percent = float(spent / budget.monthly_limit * 100) if budget.monthly_limit else 0.0

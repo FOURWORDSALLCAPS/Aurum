@@ -1,19 +1,20 @@
 """Net worth aggregation: a single trend line plus a percent breakdown by
-asset class.
+asset class (and credit-card liabilities).
 
 Design note: "Cash" is not stored anywhere — it's derived live from
-Account/Transaction data (checking/debit-card/savings/cash/investment accounts) so the
+Account/Transaction data (checking/savings/cash accounts only) so the
 Transactions feature stays the single source of truth for liquid money.
-Investment accounts count here too: their balance is uninvested/unallocated
-money sitting on the account, not the market value of what's actually
-invested — that value is still tracked manually via Asset/AssetValuation,
-same as every other class (investments, crypto, real estate, vehicles,
-precious metals, other). Without this, money deposited into an investment
-account but not yet turned into a valued Asset silently disappeared from
-net worth. Both halves are collapsed into one
+Credit-card balances are derived the same way (income +, expense −,
+transfer in/out) but counted as liabilities: debt = sum(max(0, -balance))
+per credit_card account, subtracted from current NW. Investment accounts
+stay outside CASH_ACCOUNT_TYPES (tracked via Asset rows if at all).
+Every other class (investments, crypto, real estate, vehicles, precious
+metals, other) is tracked manually via Asset/AssetValuation rows. Both are
+collapsed into one
 daily, forward-filled series so the chart reads as one continuous line even
 though the two halves are updated at very different cadences.
 """
+
 from collections import defaultdict
 from datetime import date as date_
 from datetime import timedelta
@@ -25,7 +26,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.account import Account
 from app.models.asset import Asset, AssetValuation
-from app.models.enums import AccountType, AssetClass, CapitalRole, RiskLevel, TransactionType
+from app.models.enums import (
+    AccountType,
+    AssetClass,
+    CapitalRole,
+    RiskLevel,
+    TransactionType,
+)
 from app.models.transaction import Transaction
 from app.schemas.net_worth import (
     CapitalRoleSummary,
@@ -36,13 +43,7 @@ from app.schemas.net_worth import (
     RiskLevelSummary,
 )
 
-CASH_ACCOUNT_TYPES = {
-    AccountType.CHECKING,
-    AccountType.DEBIT_CARD,
-    AccountType.SAVINGS,
-    AccountType.CASH,
-    AccountType.INVESTMENT,
-}
+CASH_ACCOUNT_TYPES = {AccountType.CHECKING, AccountType.SAVINGS, AccountType.CASH}
 
 RANGE_DAYS = {"30d": 30, "90d": 90, "1y": 365, "5y": 365 * 5}
 
@@ -52,12 +53,25 @@ _CLASS_META: dict[str, tuple[str, str, str]] = {
     # green, violet, red) in this exact sequence — an adjacent-pair-safe
     # order for a segmented bar/donut; do not reorder without re-validating.
     "cash": ("Наличные", "#2a78d6", "wallet"),  # slot 1 blue
-    AssetClass.INVESTMENTS.value: ("Инвестиции", "#eb6834", "trending-up"),  # slot 2 orange
+    AssetClass.INVESTMENTS.value: (
+        "Инвестиции",
+        "#eb6834",
+        "trending-up",
+    ),  # slot 2 orange
     AssetClass.CRYPTO.value: ("Криптовалюта", "#1baf7a", "bitcoin"),  # slot 3 aqua
-    AssetClass.REAL_ESTATE.value: ("Недвижимость", "#eda100", "building-2"),  # slot 4 yellow
+    AssetClass.REAL_ESTATE.value: (
+        "Недвижимость",
+        "#eda100",
+        "building-2",
+    ),  # slot 4 yellow
     AssetClass.VEHICLES.value: ("Транспорт", "#e87ba4", "car"),  # slot 5 magenta
     AssetClass.PRECIOUS_METALS.value: ("Драгметаллы", "#008300", "gem"),  # slot 6 green
     AssetClass.OTHER.value: ("Прочее", "#4a3aa7", "package"),  # slot 7 violet
+    "credit_cards": (
+        "Кредитные карты",
+        "#e34948",
+        "credit-card",
+    ),  # slot 8 red — liability
 }
 
 _ROLE_META: dict[CapitalRole, tuple[str, str]] = {
@@ -79,7 +93,9 @@ _RISK_META: dict[RiskLevel, tuple[str, str]] = {
 }
 
 
-def _daily_series(events: list[tuple[date_, Decimal]], start: date_, end: date_) -> list[NetWorthPoint]:
+def _daily_series(
+    events: list[tuple[date_, Decimal]], start: date_, end: date_
+) -> list[NetWorthPoint]:
     """Forward-fills a sparse, date-sorted list of cumulative totals into one
     point per calendar day. `events` before `start` still count — they just
     collapse into `start`'s opening value."""
@@ -99,10 +115,20 @@ def _daily_series(events: list[tuple[date_, Decimal]], start: date_, end: date_)
 
 async def _cash_cumulative_events(session: AsyncSession) -> list[tuple[date_, Decimal]]:
     accounts_result = await session.execute(select(Account.id, Account.type))
-    cash_account_ids = {acc_id for acc_id, acc_type in accounts_result.all() if acc_type in CASH_ACCOUNT_TYPES}
+    cash_account_ids = {
+        acc_id
+        for acc_id, acc_type in accounts_result.all()
+        if acc_type in CASH_ACCOUNT_TYPES
+    }
 
     txns_result = await session.execute(
-        select(Transaction.date, Transaction.type, Transaction.amount, Transaction.account_id, Transaction.transfer_account_id)
+        select(
+            Transaction.date,
+            Transaction.type,
+            Transaction.amount,
+            Transaction.account_id,
+            Transaction.transfer_account_id,
+        )
     )
 
     delta_by_date: dict[date_, Decimal] = defaultdict(Decimal)
@@ -125,6 +151,62 @@ async def _cash_cumulative_events(session: AsyncSession) -> list[tuple[date_, De
     return events
 
 
+async def _cc_liability_cumulative_events(
+    session: AsyncSession,
+) -> list[tuple[date_, Decimal]]:
+    """Credit-card debt over time, using the same balance rules as
+    account_service._account_balances (income +, expense −, transfer in/out).
+
+    Per card: debt = max(0, -balance). Overpay (positive balance) does not
+    inflate Cash — only the debt side reduces net worth. Events are the
+    cumulative liabilities total after each day that touches a CC account.
+    """
+    accounts_result = await session.execute(select(Account.id, Account.type))
+    cc_account_ids = {
+        acc_id
+        for acc_id, acc_type in accounts_result.all()
+        if acc_type == AccountType.CREDIT_CARD
+    }
+    if not cc_account_ids:
+        return []
+
+    txns_result = await session.execute(
+        select(
+            Transaction.date,
+            Transaction.type,
+            Transaction.amount,
+            Transaction.account_id,
+            Transaction.transfer_account_id,
+        )
+    )
+
+    deltas: dict[date_, dict[int, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
+    for tx_date, tx_type, amount, account_id, transfer_account_id in txns_result.all():
+        if tx_type == TransactionType.INCOME and account_id in cc_account_ids:
+            deltas[tx_date][account_id] += amount
+        elif tx_type == TransactionType.EXPENSE and account_id in cc_account_ids:
+            deltas[tx_date][account_id] -= amount
+        elif tx_type == TransactionType.TRANSFER:
+            if account_id in cc_account_ids:
+                deltas[tx_date][account_id] -= amount
+            if (
+                transfer_account_id is not None
+                and transfer_account_id in cc_account_ids
+            ):
+                deltas[tx_date][transfer_account_id] += amount
+
+    balances: dict[int, Decimal] = {acc_id: Decimal("0") for acc_id in cc_account_ids}
+    events: list[tuple[date_, Decimal]] = []
+    for day in sorted(deltas):
+        for acc_id, delta in deltas[day].items():
+            balances[acc_id] += delta
+        liabilities = sum(
+            (max(Decimal("0"), -bal) for bal in balances.values()), Decimal("0")
+        )
+        events.append((day, liabilities))
+    return events
+
+
 async def _asset_events_and_class_totals(
     session: AsyncSession,
 ) -> tuple[list[tuple[date_, Decimal]], dict[AssetClass, Decimal], dict[int, Decimal]]:
@@ -132,9 +214,9 @@ async def _asset_events_and_class_totals(
     asset_class_map = dict(asset_class_result.all())
 
     valuations_result = await session.execute(
-        select(AssetValuation.asset_id, AssetValuation.as_of_date, AssetValuation.value).order_by(
-            AssetValuation.as_of_date
-        )
+        select(
+            AssetValuation.asset_id, AssetValuation.as_of_date, AssetValuation.value
+        ).order_by(AssetValuation.as_of_date)
     )
     rows = valuations_result.all()
 
@@ -154,12 +236,16 @@ async def _asset_events_and_class_totals(
     return events, class_totals, current_by_asset
 
 
-async def _capital_role_summary(session: AsyncSession, current_by_asset: dict[int, Decimal]) -> list[CapitalRoleSummary]:
+async def _capital_role_summary(
+    session: AsyncSession, current_by_asset: dict[int, Decimal]
+) -> list[CapitalRoleSummary]:
     """Cross-cuts the same assets by how the user tagged them (income /
     neutral / drain) instead of by asset class — always all three roles,
     even at zero, so the block reads as a fixed scale rather than a list
     that shuffles as assets are added."""
-    roles_result = await session.execute(select(Asset.id, Asset.capital_role, Asset.monthly_cash_flow))
+    roles_result = await session.execute(
+        select(Asset.id, Asset.capital_role, Asset.monthly_cash_flow)
+    )
 
     totals_value: dict[CapitalRole, Decimal] = defaultdict(Decimal)
     totals_flow: dict[CapitalRole, Decimal] = defaultdict(Decimal)
@@ -192,7 +278,9 @@ async def _risk_level_summary(
     same reasoning as capital_roles. Each tier's item list *is* its
     diversification view — a tier that's one holding at 100% is
     concentrated, several even-sized holdings aren't, no separate index."""
-    assets_result = await session.execute(select(Asset.id, Asset.name, Asset.risk_level))
+    assets_result = await session.execute(
+        select(Asset.id, Asset.name, Asset.risk_level)
+    )
     asset_rows = assets_result.all()
 
     totals: dict[RiskLevel, Decimal] = defaultdict(Decimal)
@@ -200,7 +288,9 @@ async def _risk_level_summary(
 
     if cash_today:
         totals[RiskLevel.LOW] += cash_today
-        items_by_level[RiskLevel.LOW].append(("cash", _CLASS_META["cash"][0], cash_today))
+        items_by_level[RiskLevel.LOW].append(
+            ("cash", _CLASS_META["cash"][0], cash_today)
+        )
 
     for asset_id, name, risk_level in asset_rows:
         value = current_by_asset.get(asset_id, Decimal("0"))
@@ -218,8 +308,12 @@ async def _risk_level_summary(
     for level in RiskLevel:
         tier_total = totals.get(level, Decimal("0"))
         items = [
-            RiskLevelItem(key=key, name=name, amount=amount, percent=_share(amount, tier_total))
-            for key, name, amount in sorted(items_by_level.get(level, []), key=lambda item: item[2], reverse=True)
+            RiskLevelItem(
+                key=key, name=name, amount=amount, percent=_share(amount, tier_total)
+            )
+            for key, name, amount in sorted(
+                items_by_level.get(level, []), key=lambda item: item[2], reverse=True
+            )
         ]
         summaries.append(
             RiskLevelSummary(
@@ -234,26 +328,46 @@ async def _risk_level_summary(
     return summaries
 
 
-def _resolve_start_date(range_key: str, cash_events: list[tuple[date_, Decimal]], asset_events: list[tuple[date_, Decimal]], today: date_) -> date_:
+def _resolve_start_date(
+    range_key: str,
+    cash_events: list[tuple[date_, Decimal]],
+    asset_events: list[tuple[date_, Decimal]],
+    liability_events: list[tuple[date_, Decimal]],
+    today: date_,
+) -> date_:
     if range_key in RANGE_DAYS:
         return today - timedelta(days=RANGE_DAYS[range_key] - 1)
 
-    all_dates = [e[0] for e in cash_events] + [e[0] for e in asset_events]
+    all_dates = (
+        [e[0] for e in cash_events]
+        + [e[0] for e in asset_events]
+        + [e[0] for e in liability_events]
+    )
     return min(all_dates) if all_dates else today
 
 
-async def get_net_worth_summary(session: AsyncSession, range_key: str) -> NetWorthSummary:
+async def get_net_worth_summary(
+    session: AsyncSession, range_key: str
+) -> NetWorthSummary:
     today = date_.today()
     cash_events = await _cash_cumulative_events(session)
-    asset_events, class_totals, current_by_asset = await _asset_events_and_class_totals(session)
+    liability_events = await _cc_liability_cumulative_events(session)
+    asset_events, class_totals, current_by_asset = await _asset_events_and_class_totals(
+        session
+    )
     capital_roles = await _capital_role_summary(session, current_by_asset)
 
-    start = _resolve_start_date(range_key, cash_events, asset_events, today)
+    start = _resolve_start_date(
+        range_key, cash_events, asset_events, liability_events, today
+    )
 
     cash_series = _daily_series(cash_events, start, today)
     asset_series = _daily_series(asset_events, start, today)
+    liability_series = _daily_series(liability_events, start, today)
+    # current = cash + assets - liabilities (credit-card debt)
     series = [
-        NetWorthPoint(date=c.date, value=c.value + a.value) for c, a in zip(cash_series, asset_series, strict=True)
+        NetWorthPoint(date=c.date, value=c.value + a.value - l.value)
+        for c, a, l in zip(cash_series, asset_series, liability_series, strict=True)
     ]
 
     current = series[-1].value if series else Decimal("0")
@@ -261,24 +375,55 @@ async def get_net_worth_summary(session: AsyncSession, range_key: str) -> NetWor
     change_amount = current - start_value
     change_percent = float(change_amount / start_value * 100) if start_value else None
 
-    # cash_events entries are already cumulative — the last one *is* today's total.
+    # cash_events / liability_events entries are already cumulative — the last
+    # one *is* today's total.
     cash_today = cash_events[-1][1] if cash_events else Decimal("0")
+    liabilities_today = liability_events[-1][1] if liability_events else Decimal("0")
     risk_levels = await _risk_level_summary(session, current_by_asset, cash_today)
 
-    total = cash_today + sum(class_totals.values(), Decimal("0"))
+    assets_today = sum(class_totals.values(), Decimal("0"))
+    # Gross for breakdown %: cash + assets + liabilities (debt as share of gross)
+    gross = cash_today + assets_today + liabilities_today
 
     def _percent(amount: Decimal) -> float:
-        return float(amount / total * 100) if total else 0.0
+        return float(amount / gross * 100) if gross else 0.0
 
     breakdown = []
     name, color, icon = _CLASS_META["cash"]
-    breakdown.append(NetWorthBreakdownItem(key="cash", name=name, color=color, icon=icon, amount=cash_today, percent=_percent(cash_today)))
+    breakdown.append(
+        NetWorthBreakdownItem(
+            key="cash",
+            name=name,
+            color=color,
+            icon=icon,
+            amount=cash_today,
+            percent=_percent(cash_today),
+        )
+    )
     for asset_class in AssetClass:
         name, color, icon = _CLASS_META[asset_class.value]
         amount = class_totals.get(asset_class, Decimal("0"))
         breakdown.append(
-            NetWorthBreakdownItem(key=asset_class.value, name=name, color=color, icon=icon, amount=amount, percent=_percent(amount))
+            NetWorthBreakdownItem(
+                key=asset_class.value,
+                name=name,
+                color=color,
+                icon=icon,
+                amount=amount,
+                percent=_percent(amount),
+            )
         )
+    name, color, icon = _CLASS_META["credit_cards"]
+    breakdown.append(
+        NetWorthBreakdownItem(
+            key="credit_cards",
+            name=name,
+            color=color,
+            icon=icon,
+            amount=liabilities_today,
+            percent=_percent(liabilities_today),
+        )
+    )
 
     return NetWorthSummary(
         range=range_key,

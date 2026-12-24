@@ -77,7 +77,11 @@ export function RecentTransactionsCard({
                     </span>
                     <span className="block text-xs text-text-muted">
                       {formatTransactionDate(tx.date)} · {tx.account.name}
-                      {isTransfer ? ` ${t("transactions.transferSuffix")}` : ""}
+                      {isTransfer
+                        ? tx.transfer_account
+                          ? ` → ${tx.transfer_account.name}`
+                          : ` ${t("transactions.transferSuffix")}`
+                        : ""}
                     </span>
                   </span>
                   <span

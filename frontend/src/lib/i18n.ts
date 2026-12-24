@@ -75,8 +75,12 @@ const ru = {
   "dashboard.transferLabel": "Перевод",
 
   "netWorth.periodSuffix": "за период",
+  "netWorth.fxWarning":
+    "Итоги складывают суммы без конвертации валют — курса FX в приложении нет.",
   "netWorth.noChartData": "Пока нет данных для графика.",
   "netWorth.assetsTitlePrefix": "Активы",
+  "netWorth.liabilitiesTitle": "Обязательства",
+  "netWorth.liabilitiesDebtHint": "долг",
   "netWorth.myAssetsTitle": "Мои активы",
   "netWorth.confirmDeleteAsset": "Удалить актив «{{name}}»?",
   "netWorth.capitalByType": "Капитал по типу",
@@ -88,6 +92,7 @@ const ru = {
   "netWorth.assetClass.precious_metals": "Драгметаллы",
   "netWorth.assetClass.other": "Другое",
   "netWorth.assetClass.cash": "Наличные",
+  "netWorth.assetClass.credit_cards": "Кредитные карты",
 
   "netWorth.capitalRole.income": "Доходный",
   "netWorth.capitalRole.neutral": "Нейтральный",
@@ -207,6 +212,12 @@ const ru = {
   "transactions.bank.commitSuccess":
     "Готово — создано: {{created}}, пропущено: {{skipped}}.",
   "transactions.bank.importAnother": "Импортировать ещё",
+  "transactions.quickAdd.title": "Быстрый ввод",
+  "transactions.quickAdd.amount": "Сумма",
+  "transactions.quickAdd.description": "Описание",
+  "transactions.quickAdd.recent": "Недавние",
+  "transactions.quickAdd.save": "Добавить",
+  "transactions.quickAdd.error": "Не удалось сохранить.",
   "transactions.receipt.alreadyImportedBanner":
     "Этот чек уже в системе — повторно сохранить нельзя. Отсканируйте другой или вернитесь к списку.",
   "transactions.receipt.title": "Импорт чека РФ",
@@ -319,6 +330,22 @@ const ru = {
   "transactions.sortDateDesc": "Сначала новые",
   "transactions.sortAmountDesc": "Сумма: сначала больше",
   "transactions.sortAmountAsc": "Сумма: сначала меньше",
+  "transactions.uncategorizedOnly": "Без категории",
+  "transactions.allImportSources": "Все источники",
+  "transactions.importSourceManual": "Вручную",
+  "transactions.importSourceCsv": "CSV",
+  "transactions.importSourceBank": "Банк",
+  "transactions.importSourceReceipt": "Чек",
+  "transactions.selectAllOnPage": "Выбрать на странице",
+  "transactions.selectRow": "Выбрать «{{description}}»",
+  "transactions.selectedCount": "Выбрано: {{count}}",
+  "transactions.bulkRecategorize": "Сменить категорию",
+  "transactions.bulkDelete": "Удалить выбранные",
+  "transactions.confirmBulkDelete": "Удалить выбранные транзакции ({{count}})?",
+  "transactions.bulkRecategorizeError":
+    "Не удалось сменить категорию. Проверьте, что среди выбранных нет переводов.",
+  "transactions.bulkDeleteError": "Не удалось удалить выбранные транзакции.",
+
 
   "transactions.form.editTitle": "Изменить транзакцию",
   "transactions.form.newTitle": "Новая транзакция",
@@ -429,6 +456,8 @@ const ru = {
   "budget.form.categoryLabel": "Категория",
   "budget.form.limitLabel": "Лимит в месяц",
   "budget.form.noCategoriesAvailable": "Все категории расходов уже добавлены.",
+  "budget.form.parentChildConflict":
+    "У родительской или дочерней категории уже есть бюджет. Одновременно задать лимит на обе нельзя.",
   "budget.form.saveError": "Не удалось сохранить бюджет. Проверьте данные и попробуйте снова.",
 
   "advice.empty": "Пока нет советов — недостаточно данных, или всё в порядке.",
@@ -512,7 +541,16 @@ const ru = {
   "account.form.nameLabel": "Название",
   "account.form.namePlaceholder": "Основной счёт, накопления, наличные…",
   "account.form.typeLabel": "Тип",
+  "account.form.currencyLabel": "Валюта",
+  "account.form.openingBalanceLabel": "Начальный баланс",
+  "account.form.openingDateLabel": "Дата начального баланса",
+  "account.form.openingHint":
+    "Если указать сумму, будет создана транзакция «Opening balance» на эту дату. Изменить начальный баланс после создания можно только через эту транзакцию — при редактировании счёта поле не показывается.",
   "account.form.saveError": "Не удалось сохранить счёт. Проверьте данные и попробуйте снова.",
+  "account.totalsLabel": "Итого",
+  "account.fxWarning":
+    "Суммы в разных валютах складываются без конвертации — курса FX в приложении нет.",
+
 
   "category.expenseSectionTitle": "Категории расходов",
   "category.incomeSectionTitle": "Категории доходов",
@@ -651,8 +689,12 @@ const en: Record<keyof typeof ru, string> = {
   "dashboard.transferLabel": "Transfer",
 
   "netWorth.periodSuffix": "over period",
+  "netWorth.fxWarning":
+    "Totals sum amounts without converting currencies — there is no FX engine.",
   "netWorth.noChartData": "No data for the chart yet.",
   "netWorth.assetsTitlePrefix": "Assets",
+  "netWorth.liabilitiesTitle": "Liabilities",
+  "netWorth.liabilitiesDebtHint": "debt",
   "netWorth.myAssetsTitle": "My assets",
   "netWorth.confirmDeleteAsset": "Delete asset “{{name}}”?",
   "netWorth.capitalByType": "Capital by type",
@@ -664,6 +706,7 @@ const en: Record<keyof typeof ru, string> = {
   "netWorth.assetClass.precious_metals": "Precious metals",
   "netWorth.assetClass.other": "Other",
   "netWorth.assetClass.cash": "Cash",
+  "netWorth.assetClass.credit_cards": "Credit cards",
 
   "netWorth.capitalRole.income": "Income",
   "netWorth.capitalRole.neutral": "Neutral",
@@ -781,6 +824,12 @@ const en: Record<keyof typeof ru, string> = {
   "transactions.bank.commitSuccess":
     "Done — created: {{created}}, skipped: {{skipped}}.",
   "transactions.bank.importAnother": "Import another",
+  "transactions.quickAdd.title": "Quick add",
+  "transactions.quickAdd.amount": "Amount",
+  "transactions.quickAdd.description": "Description",
+  "transactions.quickAdd.recent": "Recent",
+  "transactions.quickAdd.save": "Add",
+  "transactions.quickAdd.error": "Could not save.",
   "transactions.receipt.alreadyImportedBanner":
     "This receipt is already in the system — it cannot be saved again. Scan another or go back to the list.",
   "transactions.receipt.title": "Import Russian receipt",
@@ -891,6 +940,22 @@ const en: Record<keyof typeof ru, string> = {
   "transactions.sortDateDesc": "Newest first",
   "transactions.sortAmountDesc": "Amount: high to low",
   "transactions.sortAmountAsc": "Amount: low to high",
+  "transactions.uncategorizedOnly": "Uncategorized",
+  "transactions.allImportSources": "All sources",
+  "transactions.importSourceManual": "Manual",
+  "transactions.importSourceCsv": "CSV",
+  "transactions.importSourceBank": "Bank",
+  "transactions.importSourceReceipt": "Receipt",
+  "transactions.selectAllOnPage": "Select on this page",
+  "transactions.selectRow": "Select “{{description}}”",
+  "transactions.selectedCount": "Selected: {{count}}",
+  "transactions.bulkRecategorize": "Recategorize",
+  "transactions.bulkDelete": "Delete selected",
+  "transactions.confirmBulkDelete": "Delete selected transactions ({{count}})?",
+  "transactions.bulkRecategorizeError":
+    "Could not recategorize. Make sure no transfers are selected.",
+  "transactions.bulkDeleteError": "Could not delete the selected transactions.",
+
 
   "transactions.form.editTitle": "Edit transaction",
   "transactions.form.newTitle": "New transaction",
@@ -1001,6 +1066,8 @@ const en: Record<keyof typeof ru, string> = {
   "budget.form.categoryLabel": "Category",
   "budget.form.limitLabel": "Monthly limit",
   "budget.form.noCategoriesAvailable": "Every expense category already has a budget.",
+  "budget.form.parentChildConflict":
+    "A parent or child category already has a budget. You can’t set limits on both at once.",
   "budget.form.saveError": "Failed to save the budget. Check the data and try again.",
 
   "advice.empty": "No advice right now — not enough data, or everything looks fine.",
@@ -1084,7 +1151,16 @@ const en: Record<keyof typeof ru, string> = {
   "account.form.nameLabel": "Name",
   "account.form.namePlaceholder": "Main account, savings, cash…",
   "account.form.typeLabel": "Type",
+  "account.form.currencyLabel": "Currency",
+  "account.form.openingBalanceLabel": "Opening balance",
+  "account.form.openingDateLabel": "Opening date",
+  "account.form.openingHint":
+    "If you enter an amount, an “Opening balance” transaction will be created on that date. After create, change the opening only by editing or deleting that transaction — the edit-account form does not show these fields.",
   "account.form.saveError": "Failed to save the account. Check the data and try again.",
+  "account.totalsLabel": "Total",
+  "account.fxWarning":
+    "Amounts in different currencies are summed without conversion — there is no FX engine.",
+
 
   "category.expenseSectionTitle": "Expense categories",
   "category.incomeSectionTitle": "Income categories",

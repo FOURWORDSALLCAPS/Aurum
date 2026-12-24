@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -13,7 +14,15 @@ class AccountBase(BaseModel):
 
 
 class AccountCreate(AccountBase):
-    pass
+    """Optional opening balance is applied only at create time (see
+    account_service.create_account). Not present on AccountUpdate — editing
+    the opening txn after create is done by editing/deleting that transaction
+    manually, so PATCH never silently duplicates an opening row."""
+
+    opening_balance: Decimal = Field(
+        default=Decimal("0"), max_digits=14, decimal_places=2
+    )
+    opening_date: date | None = None
 
 
 class AccountUpdate(BaseModel):

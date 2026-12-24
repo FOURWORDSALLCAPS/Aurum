@@ -1,10 +1,10 @@
 """Shared enum types used by the ORM models and API schemas."""
+
 import enum
 
 
 class AccountType(str, enum.Enum):
     CHECKING = "checking"
-    DEBIT_CARD = "debit_card"
     SAVINGS = "savings"
     CREDIT_CARD = "credit_card"
     CASH = "cash"

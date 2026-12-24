@@ -49,10 +49,44 @@ async def _category_expense_totals(session: AsyncSession, year: int, month: int)
     return {row[0]: row[1] for row in (await session.execute(stmt)).all()}
 
 
+async def _rollup_expense_totals(session: AsyncSession, year: int, month: int) -> dict[int, Decimal]:
+    """Leaf spend rolled up to effective top-level category (Dashboard-style)."""
+    raw = await _category_expense_totals(session, year, month)
+    if not raw:
+        return {}
+
+    categories = (
+        await session.execute(select(Category).where(Category.id.in_(raw.keys())))
+    ).scalars().all()
+    rolled: dict[int, Decimal] = defaultdict(Decimal)
+    for category in categories:
+        effective_id = category.parent_id if category.parent_id is not None else category.id
+        rolled[effective_id] += raw[category.id]
+    return dict(rolled)
+
+
+async def _budgeted_branch_ids(session: AsyncSession) -> set[int]:
+    """Top-level category ids covered by a budget on the category itself or a child."""
+    budgeted_ids = {row[0] for row in (await session.execute(select(Budget.category_id))).all()}
+    if not budgeted_ids:
+        return set()
+
+    categories = (
+        await session.execute(select(Category).where(Category.id.in_(budgeted_ids)))
+    ).scalars().all()
+    covered: set[int] = set()
+    for category in categories:
+        if category.parent_id is None:
+            covered.add(category.id)
+        else:
+            covered.add(category.parent_id)
+    return covered
+
+
 async def _rising_category_advice(session: AsyncSession, year: int, month: int) -> AdviceItem | None:
     """The expense category furthest above its own trailing-3-month average,
     if that's at least RISING_CATEGORY_THRESHOLD_PERCENT higher."""
-    current_totals = await _category_expense_totals(session, year, month)
+    current_totals = await _rollup_expense_totals(session, year, month)
     if not current_totals:
         return None
 
@@ -60,7 +94,7 @@ async def _rising_category_advice(session: AsyncSession, year: int, month: int) 
     y, m = year, month
     for _ in range(TRAILING_MONTHS):
         y, m = _previous_month(y, m)
-        for cat_id, amount in (await _category_expense_totals(session, y, m)).items():
+        for cat_id, amount in (await _rollup_expense_totals(session, y, m)).items():
             trailing_totals[cat_id] += amount
 
     best: tuple[float, int, Decimal, Decimal] | None = None
@@ -93,15 +127,20 @@ async def _rising_category_advice(session: AsyncSession, year: int, month: int) 
 
 
 async def _unbudgeted_top_category_advice(session: AsyncSession, year: int, month: int) -> AdviceItem | None:
-    """This month's highest-spending expense category that has no budget."""
-    current_totals = await _category_expense_totals(session, year, month)
+    """This month's highest-spending expense category that has no budget.
+
+    Totals are rolled up to the effective parent (Dashboard-style). A branch
+    counts as budgeted when a budget sits on the parent or on any child —
+    so we never suggest a child when the parent already has a budget.
+    """
+    current_totals = await _rollup_expense_totals(session, year, month)
     if not current_totals:
         return None
 
-    budgeted_ids = {row[0] for row in (await session.execute(select(Budget.category_id))).all()}
+    budgeted_branches = await _budgeted_branch_ids(session)
 
     for cat_id, amount in sorted(current_totals.items(), key=lambda item: item[1], reverse=True):
-        if cat_id in budgeted_ids:
+        if cat_id in budgeted_branches:
             continue
         category = await session.get(Category, cat_id)
         if category is None:
