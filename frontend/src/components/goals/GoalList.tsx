@@ -11,16 +11,27 @@ interface GoalListProps {
 }
 
 function formatTargetDate(isoDate: string): string {
-  return new Intl.DateTimeFormat(getIntlLocale(), { day: "numeric", month: "short", year: "numeric" }).format(
-    new Date(`${isoDate}T00:00:00`)
-  );
+  return new Intl.DateTimeFormat(getIntlLocale(), {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(`${isoDate}T00:00:00`));
 }
 
-export function GoalList({ items, onContribute, onEdit, onDelete }: GoalListProps) {
+export function GoalList({
+  items,
+  onContribute,
+  onEdit,
+  onDelete,
+}: GoalListProps) {
   const { t } = useTranslation();
 
   if (items.length === 0) {
-    return <p className="py-10 text-center text-sm text-text-muted">{t("goal.empty")}</p>;
+    return (
+      <p className="py-10 text-center text-sm text-text-muted">
+        {t("goal.empty")}
+      </p>
+    );
   }
 
   return (
@@ -30,6 +41,7 @@ export function GoalList({ items, onContribute, onEdit, onDelete }: GoalListProp
         const target = Number(goal.target_amount);
         const remaining = Number(goal.remaining);
         const fillPercent = Math.min(100, goal.percent);
+        const isLinked = goal.linked_account_id != null;
 
         return (
           <li key={goal.id} className="py-3">
@@ -37,9 +49,32 @@ export function GoalList({ items, onContribute, onEdit, onDelete }: GoalListProp
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2">
                 <Flag size={16} className="text-text-secondary" />
               </span>
-              <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">{goal.name}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium text-text-primary">
+                  {goal.name}
+                </span>
+                <span
+                  className="mt-0.5 inline-block max-w-full truncate text-[11px] text-text-muted"
+                  title={
+                    isLinked
+                      ? t("goal.badge.account", {
+                          name: goal.linked_account_name ?? "",
+                        })
+                      : t("goal.badge.tracker")
+                  }
+                >
+                  {isLinked
+                    ? t("goal.badge.account", {
+                        name: goal.linked_account_name ?? "",
+                      })
+                    : t("goal.badge.tracker")}
+                </span>
+              </span>
               <span className="shrink-0 text-sm tabular-nums text-text-primary">
-                {formatCurrency(current)} <span className="text-text-muted">/ {formatCurrency(target)}</span>
+                {formatCurrency(current)}{" "}
+                <span className="text-text-muted">
+                  / {formatCurrency(target)}
+                </span>
               </span>
               <span className="flex shrink-0 gap-1">
                 <button
@@ -79,11 +114,19 @@ export function GoalList({ items, onContribute, onEdit, onDelete }: GoalListProp
                 {goal.percent.toFixed(0)}%
               </span>
             </div>
-            <p className="mt-1 pl-12 text-xs" style={{ color: goal.is_reached ? "var(--success)" : "var(--text-muted)" }}>
+            <p
+              className="mt-1 pl-12 text-xs"
+              style={{
+                color: goal.is_reached ? "var(--success)" : "var(--text-muted)",
+              }}
+            >
               {goal.is_reached
                 ? t("goal.reached")
                 : goal.target_date
-                  ? t("goal.remainingWithDate", { amount: formatCurrency(remaining), date: formatTargetDate(goal.target_date) })
+                  ? t("goal.remainingWithDate", {
+                      amount: formatCurrency(remaining),
+                      date: formatTargetDate(goal.target_date),
+                    })
                   : t("goal.remaining", { amount: formatCurrency(remaining) })}
             </p>
           </li>

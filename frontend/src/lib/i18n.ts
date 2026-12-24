@@ -444,24 +444,43 @@ const ru = {
   "goal.reached": "Цель достигнута!",
   "goal.contributeLabel": "Добавить взнос",
   "goal.confirmDelete": "Удалить цель «{{name}}»?",
+  "goal.badge.tracker": "Трекер",
+  "goal.badge.account": "Счёт: {{name}}",
   "goal.form.newTitle": "Новая цель",
   "goal.form.editTitle": "Изменить цель",
   "goal.form.nameLabel": "Название",
   "goal.form.namePlaceholder": "Подушка безопасности, отпуск, новый ноутбук…",
   "goal.form.targetAmountLabel": "Целевая сумма",
   "goal.form.targetDateLabel": "Дата (необязательно)",
+  "goal.form.linkedAccountLabel": "Привязка к реальному счёту",
+  "goal.form.linkedAccountNone": "Только трекер (без счёта)",
+  "goal.form.linkedAccountHint":
+    "Взносы смогут переводить деньги на этот сберегательный или инвестиционный счёт.",
+  "goal.form.trackerOnlyHint":
+    "Только трекер — прогресс не двигает реальные балансы счетов.",
   "goal.form.saveError": "Не удалось сохранить цель. Проверьте данные и попробуйте снова.",
   "goal.contribution.title": "Взнос: {{name}}",
   "goal.contribution.amountLabel": "Сумма",
   "goal.contribution.amountPlaceholder": "100 для взноса, -50 для снятия",
   "goal.contribution.dateLabel": "Дата",
   "goal.contribution.hint": "Можно указать отрицательную сумму, если пришлось снять деньги с цели.",
+  "goal.contribution.transferLabel": "Также перевести на счёт «{{account}}»",
+  "goal.contribution.transferDisabled":
+    "Перевод недоступен — цель без привязанного счёта",
+  "goal.contribution.transferNoLinkedHint":
+    "Привяжите сберегательный или инвестиционный счёт в настройках цели.",
+  "goal.contribution.transferPositiveOnlyHint":
+    "Перевод возможен только при положительном взносе; снятие остаётся в трекере.",
+  "goal.contribution.fromAccountLabel": "С какого счёта",
   "goal.contribution.saveError": "Не удалось сохранить взнос. Проверьте данные и попробуйте снова.",
 
   "recurring.empty":
     "Регулярных платежей пока нет. Добавьте зарплату, аренду или подписку, чтобы не заводить их вручную каждый раз.",
   "recurring.postLabel": "Провести платёж",
+  "recurring.skipLabel": "Пропустить период",
   "recurring.confirmDelete": "Удалить регулярный платёж «{{name}}»?",
+  "recurring.confirmSkip":
+    "Пропустить период «{{name}}» ({{date}}) без создания транзакции? Расписание сдвинется на следующий срок.",
   "recurring.overdueDays": "Просрочено на {{days}} дн.",
   "recurring.dueToday": "Пора оплатить сегодня",
   "recurring.dueInDays": "Через {{days}} дн. · {{date}}",
@@ -997,24 +1016,43 @@ const en: Record<keyof typeof ru, string> = {
   "goal.reached": "Goal reached!",
   "goal.contributeLabel": "Add contribution",
   "goal.confirmDelete": "Delete the goal “{{name}}”?",
+  "goal.badge.tracker": "Tracker",
+  "goal.badge.account": "Account: {{name}}",
   "goal.form.newTitle": "New goal",
   "goal.form.editTitle": "Edit goal",
   "goal.form.nameLabel": "Name",
   "goal.form.namePlaceholder": "Emergency fund, vacation, new laptop…",
   "goal.form.targetAmountLabel": "Target amount",
   "goal.form.targetDateLabel": "Target date (optional)",
+  "goal.form.linkedAccountLabel": "Link to a real account",
+  "goal.form.linkedAccountNone": "Tracker only (no account)",
+  "goal.form.linkedAccountHint":
+    "Contributions can transfer money into this savings or investment account.",
+  "goal.form.trackerOnlyHint":
+    "Tracker only — progress does not move real account balances.",
   "goal.form.saveError": "Failed to save the goal. Check the data and try again.",
   "goal.contribution.title": "Contribution: {{name}}",
   "goal.contribution.amountLabel": "Amount",
   "goal.contribution.amountPlaceholder": "100 to deposit, -50 to withdraw",
   "goal.contribution.dateLabel": "Date",
   "goal.contribution.hint": "You can enter a negative amount if you had to withdraw from the goal.",
+  "goal.contribution.transferLabel": "Also transfer to “{{account}}”",
+  "goal.contribution.transferDisabled":
+    "Transfer unavailable — goal has no linked account",
+  "goal.contribution.transferNoLinkedHint":
+    "Link a savings or investment account in the goal settings.",
+  "goal.contribution.transferPositiveOnlyHint":
+    "Transfer is only available for positive deposits; withdrawals stay tracker-only.",
+  "goal.contribution.fromAccountLabel": "From account",
   "goal.contribution.saveError": "Failed to save the contribution. Check the data and try again.",
 
   "recurring.empty":
     "No recurring transactions yet. Add your salary, rent, or a subscription so you don't have to enter it manually every time.",
   "recurring.postLabel": "Post now",
+  "recurring.skipLabel": "Skip period",
   "recurring.confirmDelete": "Delete the recurring transaction “{{name}}”?",
+  "recurring.confirmSkip":
+    "Skip “{{name}}” for {{date}} without creating a transaction? The schedule will move to the next due date.",
   "recurring.overdueDays": "{{days}} days overdue",
   "recurring.dueToday": "Due today",
   "recurring.dueInDays": "In {{days}} days · {{date}}",

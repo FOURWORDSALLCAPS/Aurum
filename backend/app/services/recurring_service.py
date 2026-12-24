@@ -1,8 +1,14 @@
-"""Recurring transaction templates: CRUD, plus "post now" — a one-click
-action that creates a real Transaction from the template. Deliberately not a
-background job (see also insights_service.py's docstring on scope): the
-schedule only advances when the user actually clicks Post, so a missed
-week never silently back-fills a pile of transactions.
+"""Recurring transaction templates: CRUD, plus "post now" / "skip period".
+
+Posting is deliberately not a background job (see also insights_service.py's
+docstring on scope): the schedule only advances when the user clicks Post or
+Skip. A missed week never silently back-fills a pile of transactions.
+
+Default post date is the template's next_due_date (not today), so the ledger
+matches the bill period. Pass use_today=True for the legacy "dated today"
+behaviour. Skip advances last_posted_date without creating a Transaction —
+use it when the bank import (or a manual payment) already covered the period,
+to avoid a double-post for the same due.
 """
 import calendar
 from datetime import date as date_
@@ -147,11 +153,21 @@ async def delete_recurring(session: AsyncSession, recurring_id: int) -> None:
     await session.commit()
 
 
-async def post_recurring(session: AsyncSession, recurring_id: int) -> RecurringTransactionRead:
-    """Creates a real Transaction from the template, dated today, and moves
-    last_posted_date forward — the only thing that advances the schedule."""
+async def post_recurring(
+    session: AsyncSession, recurring_id: int, *, use_today: bool = False
+) -> RecurringTransactionRead:
+    """Create a real Transaction from the template and advance the schedule.
+
+    Transaction.date defaults to next_due_date. With use_today=True the date is
+    today (legacy). last_posted_date is set to that same posting date so the
+    next due advances from the period that was actually booked.
+
+    To avoid a second booking for the same period after a bank import already
+    created the payment, use skip_recurring instead of posting again.
+    """
     recurring = await _get_or_404(session, recurring_id)
-    today = date_.today()
+    due = _next_due_date(recurring)
+    post_date = date_.today() if use_today else due
 
     session.add(
         Transaction(
@@ -163,10 +179,11 @@ async def post_recurring(session: AsyncSession, recurring_id: int) -> RecurringT
             description=recurring.description,
             merchant=recurring.merchant,
             notes=recurring.notes,
-            date=today,
+            date=post_date,
         )
     )
-    recurring.last_posted_date = today
+    # Anchor the schedule on the posted date (due or today), not always today.
+    recurring.last_posted_date = post_date
     await session.commit()
     return _to_read(await _get_or_404(session, recurring_id))
 

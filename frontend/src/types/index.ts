@@ -336,6 +336,8 @@ export interface Goal {
   name: string;
   target_amount: string;
   target_date: string | null;
+  linked_account_id: number | null;
+  linked_account_name: string | null;
   current_amount: string;
   remaining: string;
   percent: number;
@@ -346,12 +348,15 @@ export interface GoalInput {
   name: string;
   target_amount: string;
   target_date: string | null;
+  linked_account_id?: number | null;
 }
 
 export interface GoalContributionInput {
   amount: string;
   date: string;
   note?: string | null;
+  create_transfer?: boolean;
+  from_account_id?: number | null;
 }
 
 export interface Budget {

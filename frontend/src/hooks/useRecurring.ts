@@ -4,6 +4,7 @@ import {
   deleteRecurring,
   fetchRecurring,
   postRecurring,
+  skipRecurring,
   updateRecurring,
 } from "@/api/recurring";
 import type { RecurringTransactionInput } from "@/types";
@@ -42,8 +43,13 @@ export function useCreateRecurring() {
 export function useUpdateRecurring() {
   const invalidate = useInvalidateRecurring();
   return useMutation({
-    mutationFn: ({ id, input }: { id: number; input: Partial<RecurringTransactionInput> }) =>
-      updateRecurring(id, input),
+    mutationFn: ({
+      id,
+      input,
+    }: {
+      id: number;
+      input: Partial<RecurringTransactionInput>;
+    }) => updateRecurring(id, input),
     onSuccess: () => invalidate(false),
   });
 }
@@ -61,5 +67,14 @@ export function usePostRecurring() {
   return useMutation({
     mutationFn: (id: number) => postRecurring(id),
     onSuccess: () => invalidate(true),
+  });
+}
+
+export function useSkipRecurring() {
+  const invalidate = useInvalidateRecurring();
+  return useMutation({
+    mutationFn: (id: number) => skipRecurring(id),
+    // Skip does not create a Transaction — only the schedule moves.
+    onSuccess: () => invalidate(false),
   });
 }

@@ -1,5 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { addGoalContribution, createGoal, deleteGoal, fetchGoals, updateGoal } from "@/api/goals";
+import {
+  addGoalContribution,
+  createGoal,
+  deleteGoal,
+  fetchGoals,
+  updateGoal,
+} from "@/api/goals";
 import type { GoalContributionInput, GoalInput } from "@/types";
 
 function useInvalidateGoals() {
@@ -22,7 +28,8 @@ export function useCreateGoal() {
 export function useUpdateGoal() {
   const invalidate = useInvalidateGoals();
   return useMutation({
-    mutationFn: ({ id, input }: { id: number; input: Partial<GoalInput> }) => updateGoal(id, input),
+    mutationFn: ({ id, input }: { id: number; input: Partial<GoalInput> }) =>
+      updateGoal(id, input),
     onSuccess: invalidate,
   });
 }
@@ -36,9 +43,14 @@ export function useDeleteGoal() {
 }
 
 export function useAddGoalContribution() {
-  const invalidate = useInvalidateGoals();
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, input }: { id: number; input: GoalContributionInput }) => addGoalContribution(id, input),
-    onSuccess: invalidate,
+    mutationFn: ({ id, input }: { id: number; input: GoalContributionInput }) =>
+      addGoalContribution(id, input),
+    onSuccess: () => {
+      // Contribution may also create a transfer — refresh goals and balances.
+      queryClient.invalidateQueries({ queryKey: ["goals"] });
+      queryClient.invalidateQueries({ queryKey: ["accounts"] });
+    },
   });
 }

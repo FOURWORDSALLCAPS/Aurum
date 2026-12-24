@@ -4,7 +4,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { RecurringList } from "@/components/recurring/RecurringList";
 import { RecurringFormModal } from "@/components/recurring/RecurringFormModal";
-import { useDeleteRecurring, usePostRecurring, useRecurring } from "@/hooks/useRecurring";
+import {
+  useDeleteRecurring,
+  usePostRecurring,
+  useRecurring,
+  useSkipRecurring,
+} from "@/hooks/useRecurring";
 import { useTranslation } from "@/lib/i18n";
 import type { RecurringTransaction } from "@/types";
 
@@ -13,9 +18,12 @@ export function RecurringPage() {
   const { data: items, isLoading } = useRecurring();
   const deleteRecurring = useDeleteRecurring();
   const postRecurring = usePostRecurring();
+  const skipRecurring = useSkipRecurring();
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [editingItem, setEditingItem] = useState<RecurringTransaction | null>(null);
+  const [editingItem, setEditingItem] = useState<RecurringTransaction | null>(
+    null,
+  );
 
   function openCreateModal() {
     setEditingItem(null);
@@ -28,13 +36,28 @@ export function RecurringPage() {
   }
 
   function handleDelete(item: RecurringTransaction) {
-    if (window.confirm(t("recurring.confirmDelete", { name: item.description }))) {
+    if (
+      window.confirm(t("recurring.confirmDelete", { name: item.description }))
+    ) {
       deleteRecurring.mutate(item.id);
     }
   }
 
   function handlePost(item: RecurringTransaction) {
     postRecurring.mutate(item.id);
+  }
+
+  function handleSkip(item: RecurringTransaction) {
+    if (
+      window.confirm(
+        t("recurring.confirmSkip", {
+          name: item.description,
+          date: item.next_due_date,
+        }),
+      )
+    ) {
+      skipRecurring.mutate(item.id);
+    }
   }
 
   return (
@@ -49,20 +72,28 @@ export function RecurringPage() {
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <p className="py-10 text-center text-sm text-text-muted">{t("common.loading")}</p>
+            <p className="py-10 text-center text-sm text-text-muted">
+              {t("common.loading")}
+            </p>
           ) : (
             <RecurringList
               items={items ?? []}
               onPost={handlePost}
+              onSkip={handleSkip}
               onEdit={openEditModal}
               onDelete={handleDelete}
               isPosting={postRecurring.isPending}
+              isSkipping={skipRecurring.isPending}
             />
           )}
         </CardContent>
       </Card>
 
-      <RecurringFormModal open={modalOpen} onClose={() => setModalOpen(false)} recurring={editingItem} />
+      <RecurringFormModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        recurring={editingItem}
+      />
     </div>
   );
 }
