@@ -6,7 +6,6 @@ from httpx import AsyncClient
 
 from tests.helpers import txn_payload as _txn
 
-
 async def test_backup_roundtrip_preserves_subcategories_and_tags(client: AsyncClient, account_id, categories):
     parent = await client.post("/categories", json={"name": "Custom Parent", "kind": "expense", "color": "#e34948"})
     parent_id = parent.json()["id"]
@@ -31,7 +30,6 @@ async def test_backup_roundtrip_preserves_subcategories_and_tags(client: AsyncCl
 
     refetched_txn = next(t for t in (await client.get("/transactions")).json()["items"] if t["id"] == txn_id)
     assert [t["id"] for t in refetched_txn["tags"]] == [tag]
-
 
 async def test_backup_import_rejects_transaction_with_unknown_tag_id(client: AsyncClient, account_id, categories):
     export_resp = await client.get("/backup/export")
@@ -62,34 +60,3 @@ async def test_backup_import_rejects_transaction_with_unknown_tag_id(client: Asy
 
     resp = await client.post("/backup/import", json=payload)
     assert resp.status_code == 400
-
-
-async def test_backup_roundtrip_preserves_transaction_splits(client: AsyncClient, account_id, categories):
-    groceries = categories["Groceries"]["id"]
-    sweets = (
-        await client.post("/categories", json={"name": "Sweets", "kind": "expense", "color": "#7a869a", "parent_id": groceries})
-    ).json()["id"]
-    created = await client.post(
-        "/transactions",
-        json=_txn(
-            account_id,
-            amount="100.00",
-            category_id=None,
-            splits=[
-                {"category_id": groceries, "amount": "70.00"},
-                {"category_id": sweets, "amount": "30.00", "note": "candy and snacks"},
-            ],
-        ),
-    )
-    txn_id = created.json()["id"]
-
-    payload = (await client.get("/backup/export")).json()
-    assert len(payload["transaction_splits"]) == 2
-
-    import_resp = await client.post("/backup/import", json=payload)
-    assert import_resp.status_code == 200, import_resp.text
-
-    refetched = next(t for t in (await client.get("/transactions")).json()["items"] if t["id"] == txn_id)
-    splits_by_note = {s["note"]: s for s in refetched["splits"]}
-    assert splits_by_note["candy and snacks"]["category_id"] == sweets
-    assert refetched["category"] is None

@@ -127,15 +127,13 @@ async def test_more_than_eight_expense_categories_roll_up_into_other(client: Asy
     assert money(other[0]["amount"]) == Decimal("10.00")
 
 
-async def test_split_transaction_rolls_up_into_one_slice_with_a_children_breakdown(
+async def test_subcategory_and_parent_spend_rolls_up_with_a_children_breakdown(
     client: AsyncClient, account_id, categories
 ):
-    """A hypermarket receipt split between Groceries and one of its own
-    subcategories (Sweets) must show up as a single Groceries slice on the
-    donut with the full 100.00 total — a split's categories always share one
-    parent (see routes/transactions.py's _build_splits), so it never
-    fragments into separate top-level slices — but the slice must expose a
-    children breakdown so the Groceries/Sweets split is still visible."""
+    """Spend filed on Groceries and on one of its subcategories (Sweets)
+    must show up as a single Groceries slice on the donut with the full
+    100.00 total, and the slice must expose a children breakdown so the
+    Groceries/Sweets split of that total is still visible."""
     groceries = categories["Groceries"]["id"]
     sweets_resp = await client.post(
         "/categories", json={"name": "Sweets", "kind": "expense", "color": "#7a869a", "parent_id": groceries}
@@ -143,16 +141,11 @@ async def test_split_transaction_rolls_up_into_one_slice_with_a_children_breakdo
     sweets = sweets_resp.json()["id"]
     await client.post(
         "/transactions",
-        json=_txn(
-            account_id,
-            amount="100.00",
-            category_id=None,
-            date="2026-08-01",
-            splits=[
-                {"category_id": groceries, "amount": "70.00"},
-                {"category_id": sweets, "amount": "30.00"},
-            ],
-        ),
+        json=_txn(account_id, amount="70.00", category_id=groceries, date="2026-08-01"),
+    )
+    await client.post(
+        "/transactions",
+        json=_txn(account_id, amount="30.00", category_id=sweets, date="2026-08-01"),
     )
 
     resp = await client.get("/dashboard/summary", params={"year": 2026, "month": 8})
@@ -173,8 +166,8 @@ async def test_split_transaction_rolls_up_into_one_slice_with_a_children_breakdo
 
 async def test_a_single_category_slice_has_no_children_breakdown(client: AsyncClient, account_id, categories):
     """A category funded by exactly one source (the common case — no
-    splitting, no subcategories involved) shouldn't show a redundant
-    one-item breakdown of itself."""
+    subcategories involved) shouldn't show a redundant one-item breakdown
+    of itself."""
     groceries = categories["Groceries"]["id"]
     await client.post("/transactions", json=_txn(account_id, amount="50.00", category_id=groceries, date="2026-08-01"))
 

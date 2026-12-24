@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { getCategoryIcon } from "@/lib/icons";
 import { formatCurrency, formatTransactionDate } from "@/lib/format";
 import { useTranslation } from "@/lib/i18n";
-import { categoryPath, translateCategoryName } from "@/lib/categoryLabels";
+import { categoryPath } from "@/lib/categoryLabels";
 import { useTransactions } from "@/hooks/useTransactions";
 import { useCategories } from "@/hooks/useCategories";
 
@@ -36,16 +36,11 @@ export function RecentTransactionsCard({ year, month }: RecentTransactionsCardPr
         ) : (
           <ul className="divide-y divide-gridline">
             {data.items.map((tx) => {
-              const isSplit = tx.splits.length > 0;
               const Icon = getCategoryIcon(tx.category?.icon);
               const isTransfer = tx.type === "transfer";
               const isExpense = tx.type === "expense";
               const color = tx.category?.color ?? "var(--text-muted)";
-              const categoryLabel = isSplit
-                ? tx.splits.map((split) => (split.category ? translateCategoryName(split.category.name) : "?")).join(" + ")
-                : tx.category
-                  ? categoryPath(tx.category, categories)
-                  : null;
+              const categoryLabel = tx.category ? categoryPath(tx.category, categories) : null;
               return (
                 <li key={tx.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
                   <span

@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_session
 from app.models.category import Category
 from app.models.enums import CategoryKind
-from app.models.transaction import Transaction, TransactionSplit
+from app.models.transaction import Transaction
 from app.schemas.category import CategoryCreate, CategoryRead, CategoryUpdate
 
 router = APIRouter(prefix="/categories", tags=["categories"])
@@ -85,10 +85,7 @@ async def delete_category(category_id: int, session: AsyncSession = Depends(get_
         has_transaction = (
             await session.execute(select(Transaction.id).where(Transaction.category_id == category_id).limit(1))
         ).first()
-        has_split = (
-            await session.execute(select(TransactionSplit.id).where(TransactionSplit.category_id == category_id).limit(1))
-        ).first()
-        if has_transaction is not None or has_split is not None:
+        if has_transaction is not None:
             raise HTTPException(
                 status_code=400, detail="Default categories can only be deleted once they have no transactions"
             )

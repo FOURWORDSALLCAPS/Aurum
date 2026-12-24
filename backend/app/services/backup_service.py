@@ -22,12 +22,11 @@ from app.models.account import Account
 from app.models.asset import Asset, AssetValuation
 from app.models.budget import Budget
 from app.models.category import Category
-from app.models.crypto import CryptoHolding, CryptoPortfolio, CryptoTransaction
 from app.models.goal import Goal, GoalContribution
 from app.models.recurring import RecurringTransaction
 from app.models.settings import AppSettings
 from app.models.tag import Tag
-from app.models.transaction import Transaction, TransactionSplit
+from app.models.transaction import Transaction
 from app.schemas.backup import (
     AccountBackup,
     AppSettingsBackup,
@@ -36,15 +35,11 @@ from app.schemas.backup import (
     BackupPayload,
     BudgetBackup,
     CategoryBackup,
-    CryptoHoldingBackup,
-    CryptoPortfolioBackup,
-    CryptoTransactionBackup,
     GoalBackup,
     GoalContributionBackup,
     RecurringTransactionBackup,
     TagBackup,
     TransactionBackup,
-    TransactionSplitBackup,
 )
 
 logger = logging.getLogger(__name__)
@@ -57,12 +52,8 @@ async def build_backup(session: AsyncSession) -> BackupPayload:
     categories = (await session.execute(select(Category))).scalars().all()
     tags = (await session.execute(select(Tag))).scalars().all()
     transactions = (await session.execute(select(Transaction).options(selectinload(Transaction.tags)))).scalars().all()
-    transaction_splits = (await session.execute(select(TransactionSplit))).scalars().all()
     assets = (await session.execute(select(Asset))).scalars().all()
     valuations = (await session.execute(select(AssetValuation))).scalars().all()
-    crypto_portfolios = (await session.execute(select(CryptoPortfolio))).scalars().all()
-    crypto_holdings = (await session.execute(select(CryptoHolding))).scalars().all()
-    crypto_transactions = (await session.execute(select(CryptoTransaction))).scalars().all()
     budgets = (await session.execute(select(Budget))).scalars().all()
     goals = (await session.execute(select(Goal))).scalars().all()
     goal_contributions = (await session.execute(select(GoalContribution))).scalars().all()
@@ -82,12 +73,8 @@ async def build_backup(session: AsyncSession) -> BackupPayload:
             )
             for row in transactions
         ],
-        transaction_splits=[TransactionSplitBackup.model_validate(row) for row in transaction_splits],
         assets=[AssetBackup.model_validate(row) for row in assets],
         asset_valuations=[AssetValuationBackup.model_validate(row) for row in valuations],
-        crypto_portfolios=[CryptoPortfolioBackup.model_validate(row) for row in crypto_portfolios],
-        crypto_holdings=[CryptoHoldingBackup.model_validate(row) for row in crypto_holdings],
-        crypto_transactions=[CryptoTransactionBackup.model_validate(row) for row in crypto_transactions],
         budgets=[BudgetBackup.model_validate(row) for row in budgets],
         goals=[GoalBackup.model_validate(row) for row in goals],
         goal_contributions=[GoalContributionBackup.model_validate(row) for row in goal_contributions],
@@ -119,33 +106,9 @@ def _validate_references(payload: BackupPayload) -> None:
             if tag_id not in tag_ids:
                 raise HTTPException(400, f"Transaction {t.id} references unknown tag_id {tag_id}")
 
-    transaction_ids = {row.id for row in payload.transactions}
-    for s in payload.transaction_splits:
-        if s.transaction_id not in transaction_ids:
-            raise HTTPException(400, f"Transaction split {s.id} references unknown transaction_id {s.transaction_id}")
-        if s.category_id is not None and s.category_id not in category_ids:
-            raise HTTPException(400, f"Transaction split {s.id} references unknown category_id {s.category_id}")
-
     for v in payload.asset_valuations:
         if v.asset_id not in asset_ids:
             raise HTTPException(400, f"Asset valuation {v.id} references unknown asset_id {v.asset_id}")
-
-    crypto_portfolio_ids = {p.id for p in payload.crypto_portfolios}
-    crypto_holding_asset_ids = {h.asset_id for h in payload.crypto_holdings}
-    for h in payload.crypto_holdings:
-        if h.asset_id not in asset_ids:
-            raise HTTPException(400, f"Crypto holding {h.asset_id} references unknown asset_id {h.asset_id}")
-        # portfolio_id is allowed to be None (a pre-portfolios backup) — that
-        # case is resolved to an auto-created fallback portfolio at restore
-        # time, not validated here.
-        if h.portfolio_id is not None and h.portfolio_id not in crypto_portfolio_ids:
-            raise HTTPException(
-                400, f"Crypto holding {h.asset_id} references unknown portfolio_id {h.portfolio_id}"
-            )
-
-    for tx in payload.crypto_transactions:
-        if tx.asset_id not in crypto_holding_asset_ids:
-            raise HTTPException(400, f"Crypto transaction {tx.id} references unknown asset_id {tx.asset_id}")
 
     for b in payload.budgets:
         if b.category_id not in category_ids:
@@ -194,17 +157,13 @@ async def restore_backup(session: AsyncSession, payload: BackupPayload) -> None:
     try:
         # Children before parents.
         await session.execute(delete(AssetValuation))
-        await session.execute(delete(CryptoTransaction))
-        await session.execute(delete(CryptoHolding))
-        await session.execute(delete(CryptoPortfolio))
         await session.execute(delete(Budget))
         await session.execute(delete(GoalContribution))
         await session.execute(delete(Goal))
         await session.execute(delete(RecurringTransaction))
-        # Deleting transactions cascades transaction_tags and
-        # transaction_splits rows (ON DELETE CASCADE) — deleted explicitly
-        # here anyway to keep this block's ordering self-documenting.
-        await session.execute(delete(TransactionSplit))
+        # Deleting transactions cascades transaction_tags rows (ON DELETE
+        # CASCADE) — deleted explicitly here anyway? tags are a separate
+        # table; the association rows go with the transactions.
         await session.execute(delete(Transaction))
         await session.execute(delete(Tag))
         await session.execute(delete(Asset))
@@ -235,34 +194,9 @@ async def restore_backup(session: AsyncSession, payload: BackupPayload) -> None:
             row.id: Transaction(**row.model_dump(exclude={"tag_ids"}), tags=[]) for row in payload.transactions
         }
         session.add_all(transactions_by_id.values())
-        session.add_all(TransactionSplit(**row.model_dump()) for row in payload.transaction_splits)
 
         session.add_all(AssetValuation(**row.model_dump()) for row in payload.asset_valuations)
 
-        session.add_all(CryptoPortfolio(**row.model_dump()) for row in payload.crypto_portfolios)
-        # A pre-portfolios backup has no crypto_portfolios and every holding's
-        # portfolio_id is None — give those holdings a freshly created
-        # fallback portfolio instead of leaving the NOT NULL column unset.
-        # Wired up via the `portfolio` relationship (not a raw portfolio_id
-        # int) because the fallback row has no id yet — same "assign the
-        # relationship, not the id column, before flush" reasoning as
-        # transactions_by_id/tags_by_id above.
-        fallback_portfolio: CryptoPortfolio | None = None
-        if any(row.portfolio_id is None for row in payload.crypto_holdings):
-            fallback_portfolio = CryptoPortfolio(name="Main Portfolio", color="#2a78d6")
-            session.add(fallback_portfolio)
-
-        crypto_holdings = []
-        for row in payload.crypto_holdings:
-            holding = CryptoHolding(**row.model_dump(exclude={"portfolio_id"}))
-            if row.portfolio_id is not None:
-                holding.portfolio_id = row.portfolio_id
-            else:
-                holding.portfolio = fallback_portfolio
-            crypto_holdings.append(holding)
-        session.add_all(crypto_holdings)
-
-        session.add_all(CryptoTransaction(**row.model_dump()) for row in payload.crypto_transactions)
         session.add_all(Budget(**row.model_dump()) for row in payload.budgets)
         session.add_all(Goal(**row.model_dump()) for row in payload.goals)
         session.add_all(GoalContribution(**row.model_dump()) for row in payload.goal_contributions)
@@ -280,13 +214,7 @@ async def restore_backup(session: AsyncSession, payload: BackupPayload) -> None:
         await _reset_sequence(session, "tags", payload.tags)
         await _reset_sequence(session, "assets", payload.assets)
         await _reset_sequence(session, "transactions", payload.transactions)
-        await _reset_sequence(session, "transaction_splits", payload.transaction_splits)
         await _reset_sequence(session, "asset_valuations", payload.asset_valuations)
-        # Only needed for explicit-id portfolios from payload — a fallback
-        # portfolio (no payload row) already got its id from the sequence
-        # itself, so the sequence is already correctly positioned for it.
-        await _reset_sequence(session, "crypto_portfolios", payload.crypto_portfolios)
-        await _reset_sequence(session, "crypto_transactions", payload.crypto_transactions)
         await _reset_sequence(session, "budgets", payload.budgets)
         await _reset_sequence(session, "goals", payload.goals)
         await _reset_sequence(session, "goal_contributions", payload.goal_contributions)

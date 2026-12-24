@@ -1,16 +1,6 @@
-"""Spend/income per top-level category, split-aware — shared by
-dashboard_service's breakdown and reports_service's category ranking, the
-two places that both roll a subcategory's amount up into its parent
-(coalesce(parent_id, id)) and now also need a category's share of a split
-transaction counted the same way a plain transaction's is.
-
-A split transaction has Transaction.category_id=NULL (see
-models/transaction.py's TransactionSplit) — a query that only joins on that
-column would silently drop its spending from every category it actually
-touches. This walks both sources (a transaction's own category_id, and its
-splits' category_ids) and combines them before rolling up, so a category
-funded partly by plain transactions and partly by split lines still shows
-one correct total.
+"""Spend/income per top-level category — shared by dashboard_service's
+breakdown and reports_service's category ranking, the two places that both
+roll a subcategory's amount up into its parent (coalesce(parent_id, id)).
 """
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -22,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.category import Category
 from app.models.enums import TransactionType
-from app.models.transaction import Transaction, TransactionSplit
+from app.models.transaction import Transaction
 
 
 @dataclass
@@ -47,16 +37,12 @@ class CategoryRollupItem:
     icon: str | None
     sort_order: int
     amount: Decimal
-    # Distinct transactions contributing to this category — a split
-    # transaction counts once per top-level category it touches, same as a
-    # plain one counts once for its own category.
     transaction_count: int
     # Populated only when more than one distinct category actually fed this
     # total (a subcategory, or a direct-to-parent line, or several of
-    # either) — e.g. a receipt split between "Sweets" and "Alcohol" under
-    # "Groceries". A single-source category (the common case, no splitting
-    # or subcategories involved) leaves this empty rather than showing a
-    # redundant one-item breakdown of itself.
+    # either). A single-source category (the common case, no subcategories
+    # involved) leaves this empty rather than showing a redundant one-item
+    # breakdown of itself.
     children: list[CategoryRollupChildItem] = field(default_factory=list)
 
 
@@ -67,30 +53,18 @@ async def raw_category_contributions(
     start_date: date_ | None,
     end_date: date_ | None,
 ) -> list[tuple[int, int, Decimal]]:
-    """(transaction_id, category_id, amount) for every category a
-    transaction of this type/date-range contributed to. A plain transaction
-    contributes one row (its own category); a split one contributes one row
-    per split line — never both for the same transaction, since a
-    transaction is either plain (category_id set, no splits) or split
-    (category_id NULL, 2+ splits), enforced at write time."""
-    plain_stmt = select(Transaction.id, Transaction.category_id, Transaction.amount).where(
+    """(transaction_id, category_id, amount) for every categorized
+    transaction of this type/date-range."""
+    stmt = select(Transaction.id, Transaction.category_id, Transaction.amount).where(
         Transaction.type == transaction_type, Transaction.category_id.is_not(None)
     )
-    split_stmt = (
-        select(TransactionSplit.transaction_id, TransactionSplit.category_id, TransactionSplit.amount)
-        .join(Transaction, Transaction.id == TransactionSplit.transaction_id)
-        .where(Transaction.type == transaction_type, TransactionSplit.category_id.is_not(None))
-    )
     if start_date is not None:
-        plain_stmt = plain_stmt.where(Transaction.date >= start_date)
-        split_stmt = split_stmt.where(Transaction.date >= start_date)
+        stmt = stmt.where(Transaction.date >= start_date)
     if end_date is not None:
-        plain_stmt = plain_stmt.where(Transaction.date <= end_date)
-        split_stmt = split_stmt.where(Transaction.date <= end_date)
+        stmt = stmt.where(Transaction.date <= end_date)
 
-    plain_rows = (await session.execute(plain_stmt)).all()
-    split_rows = (await session.execute(split_stmt)).all()
-    return [(r[0], r[1], r[2]) for r in plain_rows] + [(r[0], r[1], r[2]) for r in split_rows]
+    rows = (await session.execute(stmt)).all()
+    return [(r[0], r[1], r[2]) for r in rows]
 
 
 async def rollup_spending_by_top_level_category(

@@ -37,10 +37,9 @@ async def get_dashboard_summary(session: AsyncSession, year: int, month: int) ->
     spent = totals.get(TransactionType.EXPENSE, Decimal("0"))
     transferred_out = totals.get(TransactionType.TRANSFER, Decimal("0"))
 
-    # A subcategory's spending rolls up into its parent's slice, and a split
-    # transaction's category_id=NULL means its category lives on its split
-    # lines instead — rollup_spending_by_top_level_category handles both
-    # the same way a plain transaction's category already was.
+    # A subcategory's spending rolls up into its parent's slice —
+    # rollup_spending_by_top_level_category handles that the same way a
+    # plain transaction's category already was.
     rows = await rollup_spending_by_top_level_category(
         session, transaction_type=TransactionType.EXPENSE, start_date=start, end_date=end
     )

@@ -7,13 +7,11 @@ from httpx import AsyncClient
 
 from tests.helpers import money, txn_payload
 
-
 async def test_budget_rejects_income_category(client: AsyncClient, categories):
     resp = await client.post(
         "/budgets", json={"category_id": categories["Salary"]["id"], "monthly_limit": "500.00"}
     )
     assert resp.status_code == 400
-
 
 async def test_budget_rejects_duplicate_category(client: AsyncClient, categories):
     category_id = categories["Groceries"]["id"]
@@ -22,7 +20,6 @@ async def test_budget_rejects_duplicate_category(client: AsyncClient, categories
 
     second = await client.post("/budgets", json={"category_id": category_id, "monthly_limit": "400.00"})
     assert second.status_code == 400
-
 
 async def test_status_reports_spent_remaining_and_over_budget(client: AsyncClient, account_id, categories):
     category_id = categories["Groceries"]["id"]
@@ -41,7 +38,6 @@ async def test_status_reports_spent_remaining_and_over_budget(client: AsyncClien
     assert item["percent"] == 120.0
     assert item["is_over_budget"] is True
 
-
 async def test_status_only_counts_the_selected_month(client: AsyncClient, account_id, categories):
     category_id = categories["Groceries"]["id"]
     await client.post("/budgets", json={"category_id": category_id, "monthly_limit": "100.00"})
@@ -54,11 +50,9 @@ async def test_status_only_counts_the_selected_month(client: AsyncClient, accoun
     assert money(item["spent"]) == 0
     assert item["is_over_budget"] is False
 
-
 async def test_status_is_empty_list_when_no_budgets_exist(client: AsyncClient):
     resp = await client.get("/budgets/status", params={"year": 2026, "month": 8})
     assert resp.json()["items"] == []
-
 
 async def test_update_budget_changes_the_limit(client: AsyncClient, categories):
     category_id = categories["Groceries"]["id"]
@@ -68,7 +62,6 @@ async def test_update_budget_changes_the_limit(client: AsyncClient, categories):
     resp = await client.patch(f"/budgets/{budget_id}", json={"monthly_limit": "250.00"})
     assert resp.status_code == 200
     assert money(resp.json()["monthly_limit"]) == Decimal("250.00")
-
 
 async def test_delete_budget_removes_it_from_status(client: AsyncClient, account_id, categories):
     category_id = categories["Groceries"]["id"]
@@ -81,14 +74,12 @@ async def test_delete_budget_removes_it_from_status(client: AsyncClient, account
     status = await client.get("/budgets/status", params={"year": 2026, "month": 8})
     assert status.json()["items"] == []
 
-
 async def _subcategory(client: AsyncClient, parent_id: int, name: str = "Rent") -> int:
     resp = await client.post(
         "/categories",
         json={"name": name, "kind": "expense", "color": "#7a869a", "parent_id": parent_id},
     )
     return resp.json()["id"]
-
 
 async def test_budget_on_a_parent_category_counts_spending_in_its_subcategories(
     client: AsyncClient, account_id, categories
@@ -113,7 +104,6 @@ async def test_budget_on_a_parent_category_counts_spending_in_its_subcategories(
     parent_slice = next(s for s in dashboard["spending_by_category"] if s["category_id"] == parent_id)
     assert money(parent_slice["amount"]) == money(status["spent"])
 
-
 async def test_a_subcategory_keeps_its_own_budget_separate(client: AsyncClient, account_id, categories):
     """Rolling children into a parent's budget must not swallow a budget set
     on the child itself — both bars track the same spending, each against its
@@ -132,35 +122,3 @@ async def test_a_subcategory_keeps_its_own_budget_separate(client: AsyncClient, 
     assert items[child_id]["is_over_budget"] is True
     assert money(items[parent_id]["spent"]) == money("900.00")
     assert items[parent_id]["is_over_budget"] is False
-
-
-async def test_budget_status_counts_a_split_transactions_share(client: AsyncClient, account_id, categories):
-    """A receipt split between Groceries and one of its own subcategories
-    (Sweets) must count each line toward the right budget: the full 100.00
-    rolls up into the Groceries budget, but only the 30.00 Sweets line
-    counts toward a budget set on Sweets itself."""
-    groceries = categories["Groceries"]["id"]
-    sweets_resp = await client.post(
-        "/categories", json={"name": "Sweets", "kind": "expense", "color": "#7a869a", "parent_id": groceries}
-    )
-    sweets = sweets_resp.json()["id"]
-    await client.post("/budgets", json={"category_id": groceries, "monthly_limit": "100.00"})
-    await client.post("/budgets", json={"category_id": sweets, "monthly_limit": "50.00"})
-    await client.post(
-        "/transactions",
-        json=txn_payload(
-            account_id,
-            amount="100.00",
-            category_id=None,
-            date="2026-08-10",
-            splits=[
-                {"category_id": groceries, "amount": "70.00"},
-                {"category_id": sweets, "amount": "30.00"},
-            ],
-        ),
-    )
-
-    resp = await client.get("/budgets/status", params={"year": 2026, "month": 8})
-    items = {item["category_id"]: item for item in resp.json()["items"]}
-    assert money(items[groceries]["spent"]) == Decimal("100.00")
-    assert money(items[sweets]["spent"]) == Decimal("30.00")

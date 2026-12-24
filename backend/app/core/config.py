@@ -30,12 +30,6 @@ class Settings(BaseSettings):
     # a cross-origin caller. Set it only for a genuinely separate frontend.
     cors_origins: str = ""
 
-    # CoinGecko Demo API key (free, no card required — https://www.coingecko.com/en/api/pricing)
-    # for services/crypto_service.py's price lookups. Empty by default; the
-    # Crypto tab's endpoints 400 with a clear message until this is set,
-    # rather than silently hitting CoinGecko's much stingier keyless tier.
-    coingecko_api_key: str = ""
-
     # Swagger/ReDoc/openapi.json at /api/docs. On by default because the API
     # is a documented feature of this app (see DOCS.md), and because when
     # basic auth is configured these sit behind it like everything else under

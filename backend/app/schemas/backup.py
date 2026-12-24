@@ -10,7 +10,6 @@ from app.models.enums import (
     AssetClass,
     CapitalRole,
     CategoryKind,
-    CryptoTransactionType,
     RecurringFrequency,
     RiskLevel,
     TransactionType,
@@ -70,14 +69,6 @@ class TransactionBackup(BaseModel):
     tag_ids: list[int] = Field(default_factory=list)
 
 
-class TransactionSplitBackup(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    transaction_id: int
-    category_id: int | None
-    amount: Decimal
-    note: str | None
 
 
 class AssetBackup(BaseModel):
@@ -106,52 +97,6 @@ class AssetValuationBackup(BaseModel):
     as_of_date: date_
 
 
-class CryptoPortfolioBackup(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    name: str
-    color: str | None
-    is_archived: bool
-
-
-class CryptoHoldingBackup(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    # asset_id doubles as this row's own primary key (see
-    # models/crypto.py's CryptoHolding) — there's no separate `id`. No
-    # quantity here — it's derived from crypto_transactions below, not
-    # stored.
-    asset_id: int
-    # Defaulted so a backup exported before crypto portfolios existed still
-    # imports cleanly under the same format version — restore_backup()
-    # resolves a missing/unknown portfolio_id to an auto-created fallback
-    # portfolio (see services/backup_service.py).
-    portfolio_id: int | None = None
-    coingecko_id: str
-    symbol: str
-    name: str
-    thumb_url: str | None
-    last_price: Decimal | None = None
-    price_change_1h: Decimal | None = None
-    price_change_24h: Decimal | None = None
-    price_change_7d: Decimal | None = None
-    # Defaulted so a backup exported before 30d/1y existed still imports
-    # cleanly under the same format version.
-    price_change_30d: Decimal | None = None
-    price_change_1y: Decimal | None = None
-
-
-class CryptoTransactionBackup(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    asset_id: int
-    type: CryptoTransactionType
-    quantity: Decimal
-    price_per_unit: Decimal
-    date: date_
-    note: str | None
 
 
 class BudgetBackup(BaseModel):
@@ -230,16 +175,8 @@ class BackupPayload(BaseModel):
     # cleanly under the same format version.
     tags: list[TagBackup] = Field(default_factory=list)
     transactions: list[TransactionBackup]
-    # Defaulted so a backup exported before transaction splitting existed
-    # still imports cleanly under the same format version.
-    transaction_splits: list[TransactionSplitBackup] = Field(default_factory=list)
     assets: list[AssetBackup]
     asset_valuations: list[AssetValuationBackup]
-    # Defaulted so a backup exported before crypto holdings/portfolios
-    # existed still imports cleanly under the same format version.
-    crypto_portfolios: list[CryptoPortfolioBackup] = Field(default_factory=list)
-    crypto_holdings: list[CryptoHoldingBackup] = Field(default_factory=list)
-    crypto_transactions: list[CryptoTransactionBackup] = Field(default_factory=list)
     # Defaulted so a backup exported before budgets existed still imports
     # cleanly under the same format version.
     budgets: list[BudgetBackup] = Field(default_factory=list)

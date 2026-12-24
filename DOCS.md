@@ -27,7 +27,6 @@ like Postman/Insomnia.
 - [Budgets](#budgets)
 - [Goals](#goals)
 - [Assets & Net Worth](#assets--net-worth)
-- [Crypto](#crypto)
 - [Dashboard, Cash Flow & Reports](#dashboard-cash-flow--reports)
 - [Insights & Advice](#insights--advice)
 - [Settings](#settings)
@@ -186,7 +185,7 @@ though they can be renamed, recolored, and reordered.
 | `GET` | `/categories` | List categories, sorted by `sort_order`. `?kind=income` or `?kind=expense` to filter. |
 | `POST` | `/categories` | Create a category (or subcategory, via `parent_id`). |
 | `PATCH` | `/categories/{id}` | Update a category (partial). |
-| `DELETE` | `/categories/{id}` | Delete a category. For a default (`is_default: true`) category, fails with `400` if any transaction or transaction split still points at it — a custom category has no such guard and can always be deleted. |
+| `DELETE` | `/categories/{id}` | Delete a category. For a default (`is_default: true`) category, fails with `400` if any transaction still points at it — a custom category has no such guard and can always be deleted. |
 
 **Create body:**
 
@@ -298,7 +297,7 @@ Field rules, enforced server-side:
     `kind` if given (an `income` transaction can't use an `expense` category). `transfer_account_id`
     must be omitted.
   - `transfer`: `transfer_account_id` is **required** and must differ from `account_id`.
-    `category_id` must be omitted — transfers aren't categorized. `splits` aren't valid either.
+    `category_id` must be omitted — transfers aren't categorized.
 - `amount`: required, `> 0` (transfers/expenses aren't signed negative — direction comes from
   `type`), up to 14 digits, 2 decimal places.
 - `description`: required, 1–255 chars. Auto-capitalized server-side (first letter uppercased).
@@ -306,78 +305,13 @@ Field rules, enforced server-side:
 - `notes`: optional, free text.
 - `date`: required.
 - `tag_ids`: optional list of existing tag IDs. Unknown IDs return `400`.
-- `splits`: optional list of `{"category_id": ..., "amount": ..., "note": ...}` — divides the
-  transaction across 2+ categories instead of one. See **Splitting a transaction** below.
 
 **Update** (`TransactionUpdate`) accepts the same fields, all optional, plus the same
-type/category/transfer/split consistency rules applied to the *effective* (merged) values. `tag_ids`:
-omit to leave tags untouched; send (even `[]`) to replace the full tag set. `splits`: omit to leave
-splits untouched; send (even `[]`) to replace the full split set — send `[]` together with a
-`category_id` to turn a split transaction back into a normal single-category one.
+type/category/transfer consistency rules applied to the *effective* (merged) values. `tag_ids`:
+omit to leave tags untouched; send (even `[]`) to replace the full tag set.
 
 **Response** (`TransactionRead`): the input fields plus `id`, and the nested `account`
-(`AccountRead`), `category` (`CategoryRead` or `null`), `tags` (`TagRead[]`), `splits`
-(`TransactionSplitRead[]`, empty for a normal non-split transaction).
-
-### Splitting a transaction across categories
-
-A single purchase that covers more than one subcategory of the same parent (a supermarket receipt
-that's part "Sweets", part "Alcohol", both under "Groceries") can be recorded as one transaction
-divided across those categories instead of several separate transactions:
-
-```json
-{
-  "account_id": 1,
-  "type": "expense",
-  "amount": 84.20,
-  "description": "Grocery run",
-  "date": "2026-08-29",
-  "splits": [
-    { "category_id": 12, "amount": 60.00, "note": "Sweets" },
-    { "category_id": 13, "amount": 24.20, "note": "Alcohol" }
-  ]
-}
-```
-
-Rules, enforced on both create and update (against the row as it would look *after* the change):
-
-- `category_id` on the transaction itself **must be omitted** when `splits` is given — the split
-  entries carry the categories instead.
-- Not valid on a `transfer` transaction.
-- At least 2 entries — a single split is just `category_id` with extra steps and is rejected.
-- Each split's `category_id` is required and must be a category of the transaction's own kind
-  (`income`/`expense`, same check a plain `category_id` gets); `amount` is required (`> 0`, up to 14
-  digits/2 decimals); `note` is optional, up to 200 chars.
-- **All splits must share the same top-level category** — either the parent itself (an
-  unspecified-subcategory line) or one of its direct subcategories. Splitting across two unrelated
-  top-level categories (e.g. part "Groceries", part "Transport") is rejected with `400`, since the
-  feature exists to divide one purchase's total *within* one category tree, not to record what's
-  really two separate transactions as one.
-- The split amounts **must sum exactly** to the transaction's own `amount`, or the request is
-  rejected with `400`.
-
-Aggregation endpoints are split-aware: `/dashboard/summary`'s `spending_by_category` and
-`/reports/category-ranking` count a split transaction's amount under every category it actually
-touches (rolled up to the shared parent), not just once under a single category — a receipt split
-$60/$24.20 between Sweets and Alcohol above contributes exactly those amounts to each subcategory's
-total under Groceries.
-
-The tag reports read the same split differently, and deliberately so: a tag sits on the
-*transaction*, not on a category or a split line, so `/reports/tag-ranking` counts that receipt's
-full $84.20 toward each tag it carries and uses the split only to say *what the money went on*
-inside that tag's breakdown. Two consequences worth knowing before building on these numbers:
-
-- **Tag totals overlap.** One transaction can carry any number of tags and each owns it whole, so
-  summing the ranking's `items` can exceed what the period actually saw. Each item's `percent` is
-  therefore measured against `total_amount` — everything spent in the period, tagged or not — and
-  the percentages are each meaningful on their own but do not add up to 100.
-- **`tagged_amount` counts each transaction once**, however many tags it has, so
-  `total_amount - tagged_amount` is exactly the untagged remainder — i.e. how much of the period
-  these tags actually account for.
-
-A tag has no `kind` of its own (a category is either an expense or an income one, but the same tag
-can sit on both sides of the ledger), which is why `kind` is a query parameter on both tag
-endpoints rather than a property of the subject.
+(`AccountRead`), `category` (`CategoryRead` or `null`), `tags` (`TagRead[]`).
 
 ### Bulk create (`POST /transactions/bulk`)
 
@@ -583,144 +517,6 @@ personal vehicle)
 }
 ```
 
-## Crypto
-
-Live-priced crypto holdings with a full buy/sell history — a CoinMarketCap-style portfolio view, kept
-current against [CoinGecko](https://www.coingecko.com/en/api/pricing)'s Demo API. Under the hood each
-holding **is** an Asset (`asset_class=crypto`, see [Assets & Net Worth](#assets--net-worth)) — deleting
-one is `DELETE /assets/{asset_id}`, not a separate endpoint, and it shows up in `/net-worth/summary`
-like any other asset automatically.
-
-**Quantity and average buy price are never sent directly — they're derived** from a log of buy/sell
-transactions, using the weighted-average-cost method: a buy blends into the running average cost; a
-sell reduces quantity but leaves the average cost of what's still held unchanged. This is the same
-"record events, derive the total" shape as [Goals](#goals)' contribution log.
-
-Requires `AURUM_COINGECKO_API_KEY` in `.env` (a free Demo key, no card required). Endpoints that need
-CoinGecko (`/crypto/holdings` on creation, `/crypto/refresh`, `/crypto/search`) return `400` with a
-message telling you so if it's unset — adding a transaction to an existing holding never needs it at
-all (see below).
-
-Prices are **never** fetched in the background — there's no scheduler in this stack. Two triggers
-only: `POST /crypto/refresh` (a manual "refresh now"), and a lazy check on every `GET
-/crypto/holdings` that only actually calls CoinGecko once 24h have passed since the last successful
-sync. If CoinGecko is unreachable, existing values are left untouched and `error_key` is set instead
-of the whole request failing.
-
-| Method | Path | Description |
-|---|---|---|
-| `GET` | `/crypto/holdings` | List holdings with live price, 1h/24h/7d % change, computed quantity/avg buy price/P&L. Also runs the lazy once-a-day auto-refresh. |
-| `POST` | `/crypto/refresh` | Force a price refresh right now, bypassing the 24h window. |
-| `POST` | `/crypto/holdings` | Add a new holding — its first buy transaction, inline. Fetches today's price immediately so it isn't `null` until the next sync. |
-| `PATCH` | `/crypto/holdings/{asset_id}` | Update holding-only metadata (currently just `network`) — quantity/price/date go through the transaction endpoints below instead, and `risk_level` through `PATCH /assets/{asset_id}` (see [Assets & Net Worth](#assets--net-worth)). |
-| `POST` | `/crypto/holdings/{asset_id}/transactions` | Buy more of, or sell some of, a coin already tracked. Never calls CoinGecko — value is recomputed from the last cached price. `400` if a sell would exceed what's currently held. |
-| `GET` | `/crypto/holdings/{asset_id}/transactions` | Full buy/sell history for one holding, newest first. |
-| `PATCH` | `/crypto/transactions/{transaction_id}` | Edit an existing transaction (partial — send only the fields you're changing). Never calls CoinGecko. `400` if changing a sell's quantity would exceed what the rest of the log leaves held. |
-| `DELETE` | `/crypto/transactions/{transaction_id}` | Remove one transaction; quantity/avg buy price/value are recomputed from what's left. |
-| `GET` | `/crypto/search` | `?q=` — search CoinGecko for a coin to add (name/ticker, returns its `coingecko_id` + logo). |
-| `GET` | `/crypto/history` | `?range=7d\|30d\|90d\|all` (default `30d`) — total crypto holdings value over time, for the portfolio chart. No `24h` — resolution is only as dense as the sync cadence above. |
-
-**Create body** (`POST /crypto/holdings`):
-
-```json
-{
-  "coingecko_id": "bitcoin",
-  "symbol": "btc",
-  "name": "Bitcoin",
-  "thumb_url": "https://...",
-  "quantity": "0.05",
-  "price_per_unit": "55000",
-  "date": "2026-08-01",
-  "note": null,
-  "risk_level": "high",
-  "network": null
-}
-```
-
-`coingecko_id` is CoinGecko's own stable id (not the ticker — tickers collide across unrelated
-coins) — get it from `/crypto/search` rather than guessing. `quantity`/`price_per_unit` support up to
-18 decimal places (wei-level token amounts). `price_per_unit` is what you actually paid, in the app's
-display currency — it's stored as-is, never re-derived from market data later. `risk_level` is
-optional, defaults to `high`. `network` is optional free text (e.g. `"Ethereum"`, `"Tron"`) — not
-validated against a fixed list, since the same coin can be issued on chains CoinGecko doesn't
-distinguish by `coingecko_id` alone (a stablecoin held across several networks carries different
-bridge/counterparty risk per chain, which `risk_level` alone can't capture).
-
-**Update holding metadata** (`PATCH /crypto/holdings/{asset_id}`):
-
-```json
-{ "network": "Arbitrum" }
-```
-
-Partial like every other `PATCH` — omit `network` to leave it unchanged, send `null` to clear it.
-
-**Add a transaction** (`POST /crypto/holdings/{asset_id}/transactions`):
-
-```json
-{ "type": "sell", "quantity": "0.02", "price_per_unit": "61000", "date": "2026-08-30", "note": null }
-```
-
-`type` is `"buy"` or `"sell"`.
-
-**`GET /crypto/holdings` / `POST /crypto/refresh` response:**
-
-```json
-{
-  "synced": true,
-  "last_synced_at": "2026-08-30T12:00:00Z",
-  "error_key": null,
-  "holdings": [
-    {
-      "asset_id": 7,
-      "coingecko_id": "bitcoin",
-      "symbol": "BTC",
-      "name": "Bitcoin",
-      "thumb_url": "https://...",
-      "risk_level": "high",
-      "network": null,
-      "quantity": "0.05",
-      "avg_buy_price": "55000.00",
-      "current_price": "61000.00",
-      "price_change_1h": "0.12",
-      "price_change_24h": "2.30",
-      "price_change_7d": "-1.80",
-      "value": "3050.00",
-      "cost_basis": "2750.00",
-      "profit_loss": "300.00",
-      "profit_loss_percent": 10.91
-    }
-  ]
-}
-```
-
-`current_price`/`value` are `null` only for a holding whose very first price fetch failed (CoinGecko
-was down right when it was added) — distinct from a real `0`. `avg_buy_price`/`cost_basis`/
-`profit_loss`/`profit_loss_percent` are `null` once a holding's quantity has been fully sold down to
-zero (nothing left to have a cost basis). `error_key` is `"unreachable"` when a sync attempt couldn't
-reach CoinGecko (existing values are kept as-is), or `null` otherwise.
-
-**`GET /crypto/history` response:**
-
-```json
-{
-  "range": "30d",
-  "current": "9727.68",
-  "change_amount": "1240.16",
-  "change_percent": 14.6,
-  "series": [
-    { "date": "2026-08-01", "value": "8487.52" },
-    { "date": "2026-08-02", "value": "8487.52" }
-  ]
-}
-```
-
-One point per calendar day, forward-filled from whatever `AssetValuation` snapshots actually exist
-(same technique as `/net-worth/summary`'s own `series`, just scoped to crypto-class assets) — a day
-with no sync simply repeats the last known total rather than leaving a gap. Total invested (cost
-basis), all-time profit/loss, and best/worst performer aren't separate endpoints — they're trivial to
-derive client-side by summing/comparing the `value`/`cost_basis`/`profit_loss_percent` fields already
-in every `GET /crypto/holdings` response.
-
 ## Dashboard, Cash Flow & Reports
 
 Read-only aggregation endpoints — the numbers behind Aurum's charts. Useful for pulling summary data
@@ -732,8 +528,6 @@ into an external dashboard without recomputing it yourself.
 | `GET` | `/cash-flow` | Income vs. expense, month by month. `?start_date=&end_date=` (default: no bound, i.e. all history). |
 | `GET` | `/reports/category-spending` | One category's spend over time. `?category_id=` (required) `&start_date=&end_date=`. |
 | `GET` | `/reports/category-ranking` | All categories ranked by total spend over a period. `?kind=expense\|income` (default `expense`) `&start_date=&end_date=`. |
-| `GET` | `/reports/tag-ranking` | All tags ranked by total spend over a period, each with a per-category breakdown. `?kind=expense\|income` (default `expense`) `&start_date=&end_date=`. |
-| `GET` | `/reports/tag-spending` | One tag's spend over time. `?tag_id=` (required) `&kind=expense\|income` (default `expense`) `&start_date=&end_date=`. |
 
 **`GET /dashboard/summary` response:**
 
