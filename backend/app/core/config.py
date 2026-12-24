@@ -24,19 +24,8 @@ class Settings(BaseSettings):
     # Default currency shown across the UI when an account doesn't override it
     default_currency: str = "USD"
 
-    # Comma-separated list of browser origins allowed to call the API. Empty
-    # by default, which allows none: the shipped compose serves the UI and the
-    # API from one nginx, and the Vite dev server proxies /api, so neither is
-    # a cross-origin caller. Set it only for a genuinely separate frontend.
-    cors_origins: str = ""
-
-    # Swagger/ReDoc/openapi.json at /api/docs. On by default because the API
-    # is a documented feature of this app (see DOCS.md), and because when
-    # basic auth is configured these sit behind it like everything else under
-    # /api/. Turn it off on an instance that's reachable from the internet
-    # *without* basic auth: an open /api/openapi.json is a complete,
-    # machine-readable map of every endpoint and payload shape.
-    enable_docs: bool = True
+    # Comma-separated list of origins allowed to call the API (frontend dev server, etc.)
+    cors_origins: str = "*"
 
     @property
     def database_url(self) -> str:

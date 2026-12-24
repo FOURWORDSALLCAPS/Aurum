@@ -15,11 +15,6 @@
 #
 # Required before the first run (see .env):
 #   AURUM_DOMAIN=aurum.example.com   — a real name resolving to this host
-#   AURUM_ALLOWED_HOSTS=aurum.example.com
-#     ^ easy to miss: the app's own Host check (25-allowed-hosts.sh) still
-#       applies behind the proxy, and Caddy forwards the original Host, so
-#       leaving this at the default gets you a 421 through a perfectly good
-#       certificate.
 services:
   caddy:
     image: caddy:2-alpine

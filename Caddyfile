@@ -11,12 +11,11 @@
 
 	encode zstd gzip
 
-	# Aurum's own nginx already sets CSP, nosniff, Referrer-Policy and the
-	# rest — they pass through untouched. HSTS is added here instead of
-	# there on purpose: it tells browsers to refuse plain HTTP to this host
-	# for a year, which is only safe to promise once TLS actually terminates
-	# in front of the app. Setting it in nginx.conf would apply it to
-	# plain-HTTP installs too, and lock them out of their own instance.
+	# HSTS is added here rather than in Aurum's nginx: it tells browsers to
+	# refuse plain HTTP to this host for a year, which is only safe to
+	# promise once TLS actually terminates in front of the app. Setting it
+	# in nginx.conf would apply it to plain-HTTP installs too, and lock
+	# them out of their own instance.
 	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
 
 	reverse_proxy web:80

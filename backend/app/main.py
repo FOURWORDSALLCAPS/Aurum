@@ -45,29 +45,18 @@ app = FastAPI(
     # backend (see frontend/nginx.conf) — everything else falls through to
     # the SPA's index.html, which is why the defaults (/docs, /openapi.json)
     # would silently 404 through the reverse proxy.
-    # All three go away together when AURUM_ENABLE_DOCS=false — leaving
-    # openapi.json reachable would keep handing out the full API map even
-    # with the Swagger UI itself switched off.
-    docs_url="/api/docs" if settings.enable_docs else None,
-    redoc_url="/api/redoc" if settings.enable_docs else None,
-    openapi_url="/api/openapi.json" if settings.enable_docs else None,
+    docs_url="/api/docs",
+    redoc_url="/api/redoc",
+    openapi_url="/api/openapi.json",
 )
 
-# CORS stays off unless someone deliberately opens it, and credentials are
-# only granted to a pinned list. Starlette answers a credentialed "*" by
-# echoing back whatever Origin asked instead of a literal "*" — so the two
-# together turn any page the user happens to have open into an authenticated
-# client of their instance, which is exactly what the README's "fine if it's
-# only reachable from localhost" advice assumes can't happen.
-cors_origins = settings.cors_origins_list
-if cors_origins:
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=cors_origins,
-        allow_credentials="*" not in cors_origins,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins_list,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 app.include_router(dashboard.router, prefix="/api")
 app.include_router(accounts.router, prefix="/api")
