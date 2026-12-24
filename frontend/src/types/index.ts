@@ -137,18 +137,6 @@ export interface RecurringTransactionInput {
   anchor_date: string;
 }
 
-// One subcategory's (or the parent's own direct, un-subcategorized) share
-// of a CategoryBreakdownItem's total. Populated only when more than one
-// distinct category fed the slice — a single-source category (the common
-// case) leaves this off the parent item entirely.
-export interface CategoryBreakdownChildItem {
-  category_id: number;
-  name: string;
-  color: string;
-  icon: string | null;
-  amount: string;
-}
-
 export interface CategoryBreakdownItem {
   category_id: number | null;
   name: string;
@@ -156,7 +144,13 @@ export interface CategoryBreakdownItem {
   icon: string | null;
   amount: string;
   percent: number;
-  children: CategoryBreakdownChildItem[];
+}
+
+export interface PeriodSnapshot {
+  real_income: string;
+  spent: string;
+  net: string;
+  set_aside: string;
 }
 
 export interface DashboardSummary {
@@ -165,8 +159,13 @@ export interface DashboardSummary {
   real_income: string;
   spent: string;
   net: string;
+  set_aside: string;
   transferred_out: string;
+  savings_rate: number | null;
   spending_by_category: CategoryBreakdownItem[];
+  income_by_category: CategoryBreakdownItem[];
+  previous_month: PeriodSnapshot | null;
+  same_month_last_year: PeriodSnapshot | null;
 }
 
 export type AssetClass = "investments" | "crypto" | "real_estate" | "vehicles" | "precious_metals" | "other";
@@ -269,6 +268,14 @@ export interface CategorySpendingPoint {
   amount: string;
 }
 
+export interface CategoryPeriodTotals {
+  start_date: string | null;
+  end_date: string | null;
+  total_amount: string;
+  transaction_count: number;
+  average_per_month: string;
+}
+
 export interface CategorySpendingReport {
   category_id: number;
   category_name: string;
@@ -280,6 +287,7 @@ export interface CategorySpendingReport {
   transaction_count: number;
   average_per_month: string;
   series: CategorySpendingPoint[];
+  previous: CategoryPeriodTotals | null;
 }
 
 export interface CashFlowPoint {
@@ -288,6 +296,7 @@ export interface CashFlowPoint {
   income: string;
   expense: string;
   net: string;
+  set_aside: string;
 }
 
 export interface CashFlowResponse {
@@ -297,14 +306,7 @@ export interface CashFlowResponse {
   total_income: string;
   total_expense: string;
   total_net: string;
-}
-
-export interface CategoryRankingChildItem {
-  category_id: number;
-  name: string;
-  color: string;
-  icon: string | null;
-  amount: string;
+  total_set_aside: string;
 }
 
 export interface CategoryRankingItem {
@@ -315,7 +317,7 @@ export interface CategoryRankingItem {
   amount: string;
   percent: number;
   transaction_count: number;
-  children: CategoryRankingChildItem[];
+  previous_amount: string | null;
 }
 
 export interface CategoryRankingReport {
@@ -323,6 +325,9 @@ export interface CategoryRankingReport {
   end_date: string | null;
   total_amount: string;
   items: CategoryRankingItem[];
+  previous_start_date: string | null;
+  previous_end_date: string | null;
+  previous_total_amount: string | null;
 }
 
 

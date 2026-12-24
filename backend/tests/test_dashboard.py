@@ -14,7 +14,12 @@ async def test_summary_is_zero_for_a_month_with_no_transactions(client: AsyncCli
     assert money(body["real_income"]) == 0
     assert money(body["spent"]) == 0
     assert money(body["net"]) == 0
+    assert money(body["set_aside"]) == 0
+    assert body["savings_rate"] is None
     assert body["spending_by_category"] == []
+    assert body["income_by_category"] == []
+    assert body["previous_month"] is None
+    assert body["same_month_last_year"] is None
 
 
 async def test_income_expense_and_net_only_count_the_selected_month(client: AsyncClient, account_id, categories):
@@ -60,6 +65,48 @@ async def test_transfers_are_excluded_from_income_and_spent(client: AsyncClient,
     assert money(body["real_income"]) == Decimal("100.00")
     assert money(body["spent"]) == 0
     assert money(body["transferred_out"]) == Decimal("500.00")
+    # Checking → savings counts as set aside, not as P&L spend.
+    assert money(body["set_aside"]) == Decimal("500.00")
+    assert body["savings_rate"] == 100.0
+
+
+async def test_set_aside_subtracts_withdrawals_from_savings(client: AsyncClient, account_id):
+    savings = await client.post("/accounts", json={"name": "Savings", "type": "savings", "currency": "USD"})
+    savings_id = savings.json()["id"]
+    await client.post(
+        "/transactions",
+        json=_txn(account_id, type="transfer", amount="800.00", transfer_account_id=savings_id, date="2026-08-01"),
+    )
+    await client.post(
+        "/transactions",
+        json=_txn(savings_id, type="transfer", amount="200.00", transfer_account_id=account_id, date="2026-08-15"),
+    )
+
+    resp = await client.get("/dashboard/summary", params={"year": 2026, "month": 8})
+    assert money(resp.json()["set_aside"]) == Decimal("600.00")
+
+
+async def test_previous_month_and_yoy_snapshots(client: AsyncClient, account_id, categories):
+    salary = categories["Salary"]["id"]
+    groceries = categories["Groceries"]["id"]
+    await client.post(
+        "/transactions", json=_txn(account_id, type="income", amount="3000.00", category_id=salary, date="2026-08-01")
+    )
+    await client.post(
+        "/transactions", json=_txn(account_id, type="expense", amount="1000.00", category_id=groceries, date="2026-08-10")
+    )
+    await client.post(
+        "/transactions", json=_txn(account_id, type="income", amount="2500.00", category_id=salary, date="2026-07-01")
+    )
+    await client.post(
+        "/transactions", json=_txn(account_id, type="income", amount="2000.00", category_id=salary, date="2025-08-01")
+    )
+
+    resp = await client.get("/dashboard/summary", params={"year": 2026, "month": 8})
+    body = resp.json()
+    assert money(body["previous_month"]["real_income"]) == Decimal("2500.00")
+    assert money(body["same_month_last_year"]["real_income"]) == Decimal("2000.00")
+    assert body["savings_rate"] == float(Decimal("2000") / Decimal("3000") * 100)
 
 
 async def test_spending_by_category_amounts_and_percent(client: AsyncClient, account_id, categories):
@@ -125,53 +172,3 @@ async def test_more_than_eight_expense_categories_roll_up_into_other(client: Asy
     # The 9th (smallest, index 8) category's 10.00 must be folded into Other,
     # not silently dropped from the total.
     assert money(other[0]["amount"]) == Decimal("10.00")
-
-
-async def test_subcategory_and_parent_spend_rolls_up_with_a_children_breakdown(
-    client: AsyncClient, account_id, categories
-):
-    """Spend filed on Groceries and on one of its subcategories (Sweets)
-    must show up as a single Groceries slice on the donut with the full
-    100.00 total, and the slice must expose a children breakdown so the
-    Groceries/Sweets split of that total is still visible."""
-    groceries = categories["Groceries"]["id"]
-    sweets_resp = await client.post(
-        "/categories", json={"name": "Sweets", "kind": "expense", "color": "#7a869a", "parent_id": groceries}
-    )
-    sweets = sweets_resp.json()["id"]
-    await client.post(
-        "/transactions",
-        json=_txn(account_id, amount="70.00", category_id=groceries, date="2026-08-01"),
-    )
-    await client.post(
-        "/transactions",
-        json=_txn(account_id, amount="30.00", category_id=sweets, date="2026-08-01"),
-    )
-
-    resp = await client.get("/dashboard/summary", params={"year": 2026, "month": 8})
-    body = resp.json()
-    breakdown = {row["name"]: row for row in body["spending_by_category"]}
-
-    assert money(body["spent"]) == Decimal("100.00")
-    assert "Sweets" not in breakdown
-    assert money(breakdown["Groceries"]["amount"]) == Decimal("100.00")
-
-    children = {child["name"]: child for child in breakdown["Groceries"]["children"]}
-    # The 70.00 line was filed directly on Groceries itself (no
-    # subcategory), so it shows up as a child entry with Groceries' own id
-    # and name too — same as any genuine subcategory would.
-    assert money(children["Groceries"]["amount"]) == Decimal("70.00")
-    assert money(children["Sweets"]["amount"]) == Decimal("30.00")
-
-
-async def test_a_single_category_slice_has_no_children_breakdown(client: AsyncClient, account_id, categories):
-    """A category funded by exactly one source (the common case — no
-    subcategories involved) shouldn't show a redundant one-item breakdown
-    of itself."""
-    groceries = categories["Groceries"]["id"]
-    await client.post("/transactions", json=_txn(account_id, amount="50.00", category_id=groceries, date="2026-08-01"))
-
-    resp = await client.get("/dashboard/summary", params={"year": 2026, "month": 8})
-    breakdown = {row["name"]: row for row in resp.json()["spending_by_category"]}
-
-    assert breakdown["Groceries"]["children"] == []

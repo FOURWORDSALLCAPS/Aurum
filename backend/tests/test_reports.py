@@ -9,7 +9,7 @@ from httpx import AsyncClient
 from tests.helpers import money, txn_payload as _txn
 
 
-async def test_ranking_rolls_up_a_subcategory_into_one_item_with_children(client: AsyncClient, account_id, categories):
+async def test_ranking_rolls_up_a_subcategory_into_one_item(client: AsyncClient, account_id, categories):
     groceries = categories["Groceries"]["id"]
     sweets = (
         await client.post("/categories", json={"name": "Sweets", "kind": "expense", "color": "#7a869a", "parent_id": groceries})
@@ -28,19 +28,17 @@ async def test_ranking_rolls_up_a_subcategory_into_one_item_with_children(client
 
     assert "Sweets" not in items
     assert money(items["Groceries"]["amount"]) == Decimal("100.00")
-    children = {child["name"]: child for child in items["Groceries"]["children"]}
-    assert money(children["Groceries"]["amount"]) == Decimal("70.00")
-    assert money(children["Sweets"]["amount"]) == Decimal("30.00")
 
 
-async def test_ranking_item_with_a_single_source_has_no_children(client: AsyncClient, account_id, categories):
+async def test_ranking_item_with_a_single_source_stays_one_row(client: AsyncClient, account_id, categories):
     groceries = categories["Groceries"]["id"]
     await client.post("/transactions", json=_txn(account_id, amount="50.00", category_id=groceries, date="2026-08-01"))
 
     resp = await client.get("/reports/category-ranking", params={"kind": "expense"})
     items = {item["name"]: item for item in resp.json()["items"]}
 
-    assert items["Groceries"]["children"] == []
+    assert money(items["Groceries"]["amount"]) == Decimal("50.00")
+    assert items["Groceries"]["transaction_count"] == 1
 
 
 async def test_category_spending_report_counts_a_subcategorys_share(client: AsyncClient, account_id, categories):

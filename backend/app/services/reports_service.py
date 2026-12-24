@@ -4,62 +4,142 @@ and how much in total over N years" (single-category detail), and "which
 categories cost the most over this whole period" (ranking, across all
 categories of one kind at once, not just the current month).
 """
-from collections import defaultdict
 from datetime import date as date_
+from datetime import timedelta
 from decimal import Decimal
-from typing import NamedTuple
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import extract, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.models.category import Category
 from app.models.enums import CategoryKind, TransactionType
 from app.models.transaction import Transaction
 from app.schemas.reports import (
-    CategoryRankingChildItem,
+    CategoryPeriodTotals,
     CategoryRankingItem,
     CategoryRankingReport,
     CategorySpendingPoint,
     CategorySpendingReport,
 )
-from app.services.category_rollup import rollup_spending_by_top_level_category
+from app.services.category_rollup import category_ids_with_children
 
 
 def _next_month(year: int, month: int) -> tuple[int, int]:
     return (year + 1, 1) if month == 12 else (year, month + 1)
 
 
-class _MonthlySummary(NamedTuple):
-    start_date: date_
-    end_date: date_
-    total_amount: Decimal
-    transaction_count: int
-    average_per_month: Decimal
-    series: list[CategorySpendingPoint]
+def previous_equal_period(
+    start: date_ | None, end: date_ | None
+) -> tuple[date_ | None, date_ | None]:
+    """Shift a closed [start, end] window back by its own length.
 
-
-def _summarize_by_month(
-    contributions: list[tuple[int, date_, Decimal]], start_date: date_ | None, end_date: date_ | None
-) -> _MonthlySummary:
-    """Turns (transaction_id, date, amount) rows into the month-by-month
-    shape both detail reports return — gap months included as zeroes so the
-    chart's bars stay evenly spaced in time, and the period falling back to
-    the data's own first/last month when the caller didn't bound it.
-
-    Callers must handle an empty `contributions` list themselves: with no
-    rows there is no period to fall back to.
+    Returns (None, None) when either bound is missing (open-ended / all-time
+    ranges have no well-defined previous window).
     """
-    dates = [txn_date for _, txn_date, _ in contributions]
-    effective_start = start_date or min(dates)
-    effective_end = end_date or max(dates)
+    if start is None or end is None:
+        return None, None
+    length_days = (end - start).days + 1
+    prev_end = start - timedelta(days=1)
+    prev_start = prev_end - timedelta(days=length_days - 1)
+    return prev_start, prev_end
 
-    by_month: dict[tuple[int, int], Decimal] = defaultdict(Decimal)
-    for _, txn_date, amount in contributions:
-        by_month[(txn_date.year, txn_date.month)] += amount
 
-    total_amount = sum((amount for _, _, amount in contributions), Decimal("0"))
-    total_count = len({transaction_id for transaction_id, _, _ in contributions})
+async def _category_period_totals(
+    session: AsyncSession,
+    category_ids: list[int],
+    start: date_,
+    end: date_,
+) -> CategoryPeriodTotals:
+    rows_stmt = (
+        select(
+            func.coalesce(func.sum(Transaction.amount), 0).label("amount"),
+            func.count(Transaction.id).label("cnt"),
+        )
+        .where(
+            Transaction.category_id.in_(category_ids),
+            Transaction.date >= start,
+            Transaction.date <= end,
+        )
+    )
+    amount, cnt = (await session.execute(rows_stmt)).one()
+    total_amount = Decimal(amount)
+    # Count calendar months in the window (same fill logic as the series).
+    months = 0
+    year, month = start.year, start.month
+    while (year, month) <= (end.year, end.month):
+        months += 1
+        year, month = _next_month(year, month)
+    average = (total_amount / months).quantize(Decimal("0.01")) if months else Decimal("0")
+    return CategoryPeriodTotals(
+        start_date=start,
+        end_date=end,
+        total_amount=total_amount,
+        transaction_count=int(cnt),
+        average_per_month=average,
+    )
+
+
+async def get_category_spending_report(
+    session: AsyncSession,
+    category_id: int,
+    start_date: date_ | None,
+    end_date: date_ | None,
+    compare: bool = False,
+) -> CategorySpendingReport:
+    category = await session.get(Category, category_id)
+    if category is None:
+        raise HTTPException(status_code=404, detail="Category not found")
+
+    category_ids = await category_ids_with_children(session, category)
+
+    bounds_stmt = select(func.min(Transaction.date), func.max(Transaction.date)).where(
+        Transaction.category_id.in_(category_ids)
+    )
+    if start_date:
+        bounds_stmt = bounds_stmt.where(Transaction.date >= start_date)
+    if end_date:
+        bounds_stmt = bounds_stmt.where(Transaction.date <= end_date)
+    min_date, max_date = (await session.execute(bounds_stmt)).one()
+
+    effective_start = start_date or min_date
+    effective_end = end_date or max_date
+
+    empty = CategorySpendingReport(
+        category_id=category.id,
+        category_name=category.name,
+        category_color=category.color,
+        category_icon=category.icon,
+        start_date=effective_start,
+        end_date=effective_end,
+        total_amount=Decimal("0"),
+        transaction_count=0,
+        average_per_month=Decimal("0"),
+        series=[],
+        previous=None,
+    )
+    if effective_start is None or effective_end is None:
+        return empty
+
+    rows_stmt = (
+        select(
+            extract("year", Transaction.date).label("year"),
+            extract("month", Transaction.date).label("month"),
+            func.sum(Transaction.amount).label("amount"),
+            func.count(Transaction.id).label("cnt"),
+        )
+        .where(
+            Transaction.category_id.in_(category_ids),
+            Transaction.date >= effective_start,
+            Transaction.date <= effective_end,
+        )
+        .group_by("year", "month")
+    )
+    rows = (await session.execute(rows_stmt)).all()
+    by_month: dict[tuple[int, int], Decimal] = {(int(row.year), int(row.month)): row.amount for row in rows}
+    total_amount = sum((row.amount for row in rows), Decimal("0"))
+    total_count = sum(row.cnt for row in rows)
 
     series: list[CategorySpendingPoint] = []
     year, month = effective_start.year, effective_start.month
@@ -70,71 +150,29 @@ def _summarize_by_month(
     months_count = len(series)
     average_per_month = (total_amount / months_count).quantize(Decimal("0.01")) if months_count else Decimal("0")
 
-    return _MonthlySummary(
-        start_date=effective_start,
-        end_date=effective_end,
-        total_amount=total_amount,
-        transaction_count=total_count,
-        average_per_month=average_per_month,
-        series=series,
-    )
-
-
-async def get_category_spending_report(
-    session: AsyncSession, category_id: int, start_date: date_ | None, end_date: date_ | None
-) -> CategorySpendingReport:
-    category = await session.get(Category, category_id)
-    if category is None:
-        raise HTTPException(status_code=404, detail="Category not found")
-
-    # A top-level category's own report folds in its subcategories' spending
-    # too (same rollup as the Dashboard breakdown); a subcategory picked
-    # directly shows just its own transactions — there's nothing beneath it.
-    category_ids: list[int] = [category_id]
-    if category.parent_id is None:
-        child_ids = (
-            await session.execute(select(Category.id).where(Category.parent_id == category_id))
-        ).scalars().all()
-        category_ids.extend(child_ids)
-
-    stmt = select(Transaction.id, Transaction.date, Transaction.amount).where(
-        Transaction.category_id.in_(category_ids)
-    )
-    if start_date:
-        stmt = stmt.where(Transaction.date >= start_date)
-    if end_date:
-        stmt = stmt.where(Transaction.date <= end_date)
-
-    contributions = [(r[0], r[1], r[2]) for r in (await session.execute(stmt)).all()]
-
-    empty = CategorySpendingReport(
-        category_id=category.id,
-        category_name=category.name,
-        category_color=category.color,
-        category_icon=category.icon,
-        start_date=start_date,
-        end_date=end_date,
-        total_amount=Decimal("0"),
-        transaction_count=0,
-        average_per_month=Decimal("0"),
-        series=[],
-    )
-    if not contributions:
-        return empty
-
-    summary = _summarize_by_month(contributions, start_date, end_date)
+    previous: CategoryPeriodTotals | None = None
+    if compare:
+        # Compare against the equal-length window before the *requested* range
+        # (start_date/end_date), not the data-derived bounds — so "this year"
+        # compares to the same span of last year even if data starts mid-year.
+        cmp_start, cmp_end = previous_equal_period(
+            start_date or effective_start, end_date or effective_end
+        )
+        if cmp_start is not None and cmp_end is not None:
+            previous = await _category_period_totals(session, category_ids, cmp_start, cmp_end)
 
     return CategorySpendingReport(
         category_id=category.id,
         category_name=category.name,
         category_color=category.color,
         category_icon=category.icon,
-        start_date=summary.start_date,
-        end_date=summary.end_date,
-        total_amount=summary.total_amount,
-        transaction_count=summary.transaction_count,
-        average_per_month=summary.average_per_month,
-        series=summary.series,
+        start_date=effective_start,
+        end_date=effective_end,
+        total_amount=total_amount,
+        transaction_count=total_count,
+        average_per_month=average_per_month,
+        series=series,
+        previous=previous,
     )
 
 
@@ -144,45 +182,90 @@ _KIND_TO_TRANSACTION_TYPE = {
 }
 
 
+async def _ranking_for_period(
+    session: AsyncSession,
+    kind: CategoryKind,
+    start_date: date_ | None,
+    end_date: date_ | None,
+) -> tuple[Decimal, list[tuple]]:
+    Parent = aliased(Category)
+    effective_id = func.coalesce(Category.parent_id, Category.id)
+    effective_name = func.coalesce(Parent.name, Category.name)
+    effective_color = func.coalesce(Parent.color, Category.color)
+    effective_icon = func.coalesce(Parent.icon, Category.icon)
+    effective_sort = func.coalesce(Parent.sort_order, Category.sort_order)
+
+    stmt = (
+        select(
+            effective_id.label("category_id"),
+            effective_name.label("name"),
+            effective_color.label("color"),
+            effective_icon.label("icon"),
+            func.sum(Transaction.amount).label("amount"),
+            func.count(Transaction.id).label("cnt"),
+        )
+        .join(Category, Category.id == Transaction.category_id)
+        .outerjoin(Parent, Parent.id == Category.parent_id)
+        .where(Category.kind == kind, Transaction.type == _KIND_TO_TRANSACTION_TYPE[kind])
+    )
+    if start_date:
+        stmt = stmt.where(Transaction.date >= start_date)
+    if end_date:
+        stmt = stmt.where(Transaction.date <= end_date)
+    stmt = stmt.group_by(effective_id, effective_name, effective_color, effective_icon, effective_sort)
+    stmt = stmt.order_by(func.sum(Transaction.amount).desc(), effective_sort)
+
+    rows = (await session.execute(stmt)).all()
+    total_amount = sum((row.amount for row in rows), Decimal("0"))
+    return total_amount, rows
+
+
 async def get_category_ranking_report(
-    session: AsyncSession, kind: CategoryKind, start_date: date_ | None, end_date: date_ | None
+    session: AsyncSession,
+    kind: CategoryKind,
+    start_date: date_ | None,
+    end_date: date_ | None,
+    compare: bool = False,
 ) -> CategoryRankingReport:
     """All categories of one kind, ranked by total spent/earned over an
     arbitrary period — "which category costs the most" across the whole
     range, unlike the month-scoped Dashboard breakdown or the
     single-category detail above."""
-    # A transaction's type already restricts it to categories of the
-    # matching kind (enforced at write time by _ensure_category_matches_type
-    # in routes/transactions.py), so filtering by transaction_type below is
-    # enough — no separate kind filter needed.
-    rows = await rollup_spending_by_top_level_category(
-        session, transaction_type=_KIND_TO_TRANSACTION_TYPE[kind], start_date=start_date, end_date=end_date
-    )
-    total_amount = sum((row.amount for row in rows), Decimal("0"))
+    total_amount, rows = await _ranking_for_period(session, kind, start_date, end_date)
+
+    previous_amounts: dict[int, Decimal] = {}
+    previous_total: Decimal | None = None
+    prev_start: date_ | None = None
+    prev_end: date_ | None = None
+    if compare:
+        prev_start, prev_end = previous_equal_period(start_date, end_date)
+        if prev_start is not None and prev_end is not None:
+            previous_total, prev_rows = await _ranking_for_period(session, kind, prev_start, prev_end)
+            previous_amounts = {int(row.category_id): row.amount for row in prev_rows}
 
     def _percent(amount: Decimal) -> float:
         return float(amount / total_amount * 100) if total_amount else 0.0
 
     items = [
         CategoryRankingItem(
-            category_id=row.category_id,
-            name=row.name,
-            color=row.color,
-            icon=row.icon,
-            amount=row.amount,
-            percent=_percent(row.amount),
-            transaction_count=row.transaction_count,
-            children=[
-                CategoryRankingChildItem(
-                    category_id=child.category_id, name=child.name, color=child.color, icon=child.icon,
-                    amount=child.amount,
-                )
-                for child in row.children
-            ],
+            category_id=cat_id,
+            name=name,
+            color=color,
+            icon=icon,
+            amount=amount,
+            percent=_percent(amount),
+            transaction_count=cnt,
+            previous_amount=previous_amounts.get(int(cat_id)) if compare else None,
         )
-        for row in rows
+        for cat_id, name, color, icon, amount, cnt in rows
     ]
 
-    return CategoryRankingReport(start_date=start_date, end_date=end_date, total_amount=total_amount, items=items)
-
-
+    return CategoryRankingReport(
+        start_date=start_date,
+        end_date=end_date,
+        total_amount=total_amount,
+        items=items,
+        previous_start_date=prev_start if compare else None,
+        previous_end_date=prev_end if compare else None,
+        previous_total_amount=previous_total if compare else None,
+    )

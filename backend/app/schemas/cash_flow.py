@@ -10,6 +10,7 @@ class CashFlowPoint(BaseModel):
     income: Decimal
     expense: Decimal
     net: Decimal
+    set_aside: Decimal
 
 
 class CashFlowResponse(BaseModel):
@@ -19,3 +20,4 @@ class CashFlowResponse(BaseModel):
     total_income: Decimal
     total_expense: Decimal
     total_net: Decimal
+    total_set_aside: Decimal

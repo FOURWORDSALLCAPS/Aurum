@@ -41,6 +41,9 @@ async def test_transfers_are_excluded_from_totals(client: AsyncClient, account_i
     body = resp.json()
     assert money(body["total_income"]) == 0
     assert money(body["total_expense"]) == 0
+    assert money(body["total_set_aside"]) == Decimal("500.00")
+    march = next(p for p in body["points"] if p["month"] == 3)
+    assert money(march["set_aside"]) == Decimal("500.00")
 
 
 async def test_no_range_falls_back_to_earliest_and_latest_transaction_dates(
@@ -76,9 +79,12 @@ async def test_monthly_points_split_income_and_expense_correctly(client: AsyncCl
     )
 
     resp = await client.get("/cash-flow", params={"start_date": "2022-04-01", "end_date": "2022-04-30"})
-    point = resp.json()["points"][0]
+    body = resp.json()
+    point = body["points"][0]
     assert point["year"] == 2022
     assert point["month"] == 4
     assert money(point["income"]) == Decimal("2000.00")
     assert money(point["expense"]) == Decimal("300.00")
     assert money(point["net"]) == Decimal("1700.00")
+    assert money(point["set_aside"]) == 0
+    assert money(body["total_set_aside"]) == 0

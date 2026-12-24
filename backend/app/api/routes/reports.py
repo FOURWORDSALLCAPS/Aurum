@@ -16,9 +16,10 @@ async def read_category_spending_report(
     category_id: int,
     start_date: date_ | None = Query(default=None),
     end_date: date_ | None = Query(default=None),
+    compare: bool = Query(default=False),
     session: AsyncSession = Depends(get_session),
 ) -> CategorySpendingReport:
-    return await get_category_spending_report(session, category_id, start_date, end_date)
+    return await get_category_spending_report(session, category_id, start_date, end_date, compare=compare)
 
 
 @router.get("/category-ranking", response_model=CategoryRankingReport)
@@ -26,6 +27,7 @@ async def read_category_ranking_report(
     kind: CategoryKind = CategoryKind.EXPENSE,
     start_date: date_ | None = Query(default=None),
     end_date: date_ | None = Query(default=None),
+    compare: bool = Query(default=False),
     session: AsyncSession = Depends(get_session),
 ) -> CategoryRankingReport:
-    return await get_category_ranking_report(session, kind, start_date, end_date)
+    return await get_category_ranking_report(session, kind, start_date, end_date, compare=compare)
