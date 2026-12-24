@@ -423,7 +423,7 @@ const ru = {
 
   "backup.title": "Резервное копирование",
   "backup.description":
-    "Экспортируйте все свои данные (счета, категории, транзакции, активы) в один JSON-файл и храните его в надёжном месте. Позже этот файл можно загрузить обратно, чтобы полностью восстановить данные — например, после переустановки или переезда на другой сервер.",
+    "Экспортируйте все свои данные (счета, категории, транзакции, активы, цели, бюджеты, правила импорта банка и чеков) в один JSON-файл формата версии 2 и храните его в надёжном месте. Позже этот файл можно загрузить обратно, чтобы полностью восстановить данные — например, после переустановки или переезда на другой сервер.",
   "backup.exportButton": "Экспортировать бэкап",
   "backup.exporting": "Экспорт…",
   "backup.importButton": "Восстановить из файла",
@@ -434,7 +434,7 @@ const ru = {
   "backup.importError": "Не удалось восстановить бэкап.",
   "backup.invalidFile": "Файл повреждён или не является JSON-бэкапом Aurum.",
   "backup.confirmImport":
-    "Восстановить данные из «{{filename}}»?\n\nЭто ПОЛНОСТЬЮ заменит все текущие счета, категории, транзакции и активы данными из файла. Отменить это действие нельзя — если хотите сохранить текущие данные, сначала сделайте экспорт.",
+    "Восстановить данные из «{{filename}}»?\n\nЭто ПОЛНАЯ ЗАМЕНА (full replace) всех текущих данных данными из файла формата версии 2: счета, категории, транзакции, активы, цели, бюджеты, а также правила импорта банка и чеков. Текущие данные будут безвозвратно потеряны — отменить действие нельзя. Если хотите сохранить текущие данные, сначала сделайте экспорт.",
   "backup.footerWarning":
     "Восстановление полностью заменяет текущие данные содержимым файла — это нельзя отменить.",
   "settings.version": "Aurum v{{version}}",
@@ -1033,7 +1033,7 @@ const en: Record<keyof typeof ru, string> = {
 
   "backup.title": "Backup & Restore",
   "backup.description":
-    "Export all your data (accounts, categories, transactions, assets) into a single JSON file and keep it somewhere safe. Later, you can load that file back in to fully restore your data — for example, after a reinstall or moving to a different server.",
+    "Export all your data (accounts, categories, transactions, assets, goals, budgets, bank and receipt import rules) into a single format-version-2 JSON file and keep it somewhere safe. Later, you can load that file back in to fully restore your data — for example, after a reinstall or moving to a different server.",
   "backup.exportButton": "Export backup",
   "backup.exporting": "Exporting…",
   "backup.importButton": "Restore from file",
@@ -1044,7 +1044,7 @@ const en: Record<keyof typeof ru, string> = {
   "backup.importError": "Failed to restore the backup.",
   "backup.invalidFile": "The file is corrupted or is not an Aurum JSON backup.",
   "backup.confirmImport":
-    "Restore data from “{{filename}}”?\n\nThis will COMPLETELY replace all current accounts, categories, transactions, and assets with the data from the file. This action cannot be undone — if you want to keep your current data, export it first.",
+    "Restore data from “{{filename}}”?\n\nThis is a FULL REPLACE of all current data with the contents of a format-version-2 backup file: accounts, categories, transactions, assets, goals, budgets, and bank/receipt import rules. Your current data will be permanently lost — this cannot be undone. If you want to keep your current data, export it first.",
   "backup.footerWarning":
     "Restoring completely replaces your current data with the file's contents — this cannot be undone.",
   "settings.version": "Aurum v{{version}}",

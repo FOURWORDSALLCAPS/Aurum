@@ -1,4 +1,5 @@
 """Shape of a full-database backup file (see services/backup_service.py)."""
+
 from datetime import date as date_
 from datetime import datetime
 from decimal import Decimal
@@ -10,6 +11,7 @@ from app.models.enums import (
     AssetClass,
     CapitalRole,
     CategoryKind,
+    ImportSource,
     RecurringFrequency,
     RiskLevel,
     TransactionType,
@@ -67,8 +69,9 @@ class TransactionBackup(BaseModel):
     # explicitly in build_backup() from the `tags` relationship, since
     # from_attributes can't map a `tags` relationship to a `tag_ids` field.
     tag_ids: list[int] = Field(default_factory=list)
-
-
+    # Import dedup key + provenance (backup format v2).
+    import_fingerprint: str | None = None
+    import_source: ImportSource = ImportSource.MANUAL
 
 
 class AssetBackup(BaseModel):
@@ -97,8 +100,6 @@ class AssetValuationBackup(BaseModel):
     as_of_date: date_
 
 
-
-
 class BudgetBackup(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -114,6 +115,8 @@ class GoalBackup(BaseModel):
     name: str
     target_amount: Decimal
     target_date: date_ | None
+    # Optional linked savings/investment account (full backup v2 — block 03).
+    linked_account_id: int | None = None
 
 
 class GoalContributionBackup(BaseModel):
@@ -124,6 +127,8 @@ class GoalContributionBackup(BaseModel):
     amount: Decimal
     date: date_
     note: str | None
+    # Transfer created for this contribution, if any (full backup v2 — block 03).
+    transaction_id: int | None = None
 
 
 class RecurringTransactionBackup(BaseModel):
@@ -161,6 +166,73 @@ class AppSettingsBackup(BaseModel):
     idle_cash_threshold_days: int = 60
 
 
+class ReceiptImportBackup(BaseModel):
+    """Fiscal receipt journal row — prevents double-import after restore."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    fn: str
+    fd: str
+    fp: str
+    merchant: str | None
+    receipt_date: date_
+    total: Decimal
+    account_id: int
+    item_count: int
+
+
+class ProductCategoryRuleBackup(BaseModel):
+    """Learned receipt product → category mapping."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    product_key: str
+    category_id: int
+    hit_count: int
+    last_used_at: datetime
+
+
+class BankImportBackup(BaseModel):
+    """Bank statement upload journal row."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    account_id: int
+    file_hash: str
+    file_name: str | None
+    bank: str
+    period_from: date_ | None
+    period_to: date_ | None
+    created_count: int
+    skipped_count: int
+
+
+class MerchantCategoryRuleBackup(BaseModel):
+    """Learned bank merchant → category mapping."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    merchant_key: str
+    category_id: int
+    hit_count: int
+    last_used_at: datetime
+
+
+class BankProductMappingBackup(BaseModel):
+    """Bank product marker (e.g. card last-4) → Aurum account."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    bank: str
+    product_key: str
+    account_id: int
+
+
 class BackupPayload(BaseModel):
     """A full, portable snapshot of every table. `aurum_backup_version` is
     checked on import so an incompatible/future file is rejected cleanly
@@ -186,7 +258,22 @@ class BackupPayload(BaseModel):
     goal_contributions: list[GoalContributionBackup] = Field(default_factory=list)
     # Defaulted so a backup exported before recurring transactions existed
     # still imports cleanly under the same format version.
-    recurring_transactions: list[RecurringTransactionBackup] = Field(default_factory=list)
+    recurring_transactions: list[RecurringTransactionBackup] = Field(
+        default_factory=list
+    )
+    # Learning / import-audit tables (backup format v2). Default empty so
+    # partial in-memory fixtures still validate under the same version.
+    receipt_imports: list[ReceiptImportBackup] = Field(default_factory=list)
+    product_category_rules: list[ProductCategoryRuleBackup] = Field(
+        default_factory=list
+    )
+    bank_imports: list[BankImportBackup] = Field(default_factory=list)
+    merchant_category_rules: list[MerchantCategoryRuleBackup] = Field(
+        default_factory=list
+    )
+    bank_product_mappings: list[BankProductMappingBackup] = Field(default_factory=list)
     # Defaulted so a backup exported before the currency setting existed
     # still imports cleanly under the same format version.
-    app_settings: AppSettingsBackup = Field(default_factory=lambda: AppSettingsBackup(currency="USD"))
+    app_settings: AppSettingsBackup = Field(
+        default_factory=lambda: AppSettingsBackup(currency="USD")
+    )

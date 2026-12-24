@@ -9,6 +9,7 @@ run first, before any row is touched), and any failure during the swap rolls
 the database back to exactly where it was, so a bad file never leaves the
 app half-restored.
 """
+
 import logging
 from datetime import datetime, timezone
 
@@ -20,9 +21,11 @@ from sqlalchemy.orm import selectinload
 from app.core.config import APP_VERSION
 from app.models.account import Account
 from app.models.asset import Asset, AssetValuation
+from app.models.bank_import import BankImport, BankProductMapping, MerchantCategoryRule
 from app.models.budget import Budget
 from app.models.category import Category
 from app.models.goal import Goal, GoalContribution
+from app.models.receipt import ProductCategoryRule, ReceiptImport
 from app.models.recurring import RecurringTransaction
 from app.models.settings import AppSettings
 from app.models.tag import Tag
@@ -33,10 +36,15 @@ from app.schemas.backup import (
     AssetBackup,
     AssetValuationBackup,
     BackupPayload,
+    BankImportBackup,
+    BankProductMappingBackup,
     BudgetBackup,
     CategoryBackup,
     GoalBackup,
     GoalContributionBackup,
+    MerchantCategoryRuleBackup,
+    ProductCategoryRuleBackup,
+    ReceiptImportBackup,
     RecurringTransactionBackup,
     TagBackup,
     TransactionBackup,
@@ -44,20 +52,43 @@ from app.schemas.backup import (
 
 logger = logging.getLogger(__name__)
 
-BACKUP_FORMAT_VERSION = 1
+BACKUP_FORMAT_VERSION = 2
 
 
 async def build_backup(session: AsyncSession) -> BackupPayload:
     accounts = (await session.execute(select(Account))).scalars().all()
     categories = (await session.execute(select(Category))).scalars().all()
     tags = (await session.execute(select(Tag))).scalars().all()
-    transactions = (await session.execute(select(Transaction).options(selectinload(Transaction.tags)))).scalars().all()
+    transactions = (
+        (
+            await session.execute(
+                select(Transaction).options(selectinload(Transaction.tags))
+            )
+        )
+        .scalars()
+        .all()
+    )
     assets = (await session.execute(select(Asset))).scalars().all()
     valuations = (await session.execute(select(AssetValuation))).scalars().all()
     budgets = (await session.execute(select(Budget))).scalars().all()
     goals = (await session.execute(select(Goal))).scalars().all()
-    goal_contributions = (await session.execute(select(GoalContribution))).scalars().all()
-    recurring_transactions = (await session.execute(select(RecurringTransaction))).scalars().all()
+    goal_contributions = (
+        (await session.execute(select(GoalContribution))).scalars().all()
+    )
+    recurring_transactions = (
+        (await session.execute(select(RecurringTransaction))).scalars().all()
+    )
+    receipt_imports = (await session.execute(select(ReceiptImport))).scalars().all()
+    product_category_rules = (
+        (await session.execute(select(ProductCategoryRule))).scalars().all()
+    )
+    bank_imports = (await session.execute(select(BankImport))).scalars().all()
+    merchant_category_rules = (
+        (await session.execute(select(MerchantCategoryRule))).scalars().all()
+    )
+    bank_product_mappings = (
+        (await session.execute(select(BankProductMapping))).scalars().all()
+    )
     app_settings = await session.get(AppSettings, 1)
 
     return BackupPayload(
@@ -74,12 +105,39 @@ async def build_backup(session: AsyncSession) -> BackupPayload:
             for row in transactions
         ],
         assets=[AssetBackup.model_validate(row) for row in assets],
-        asset_valuations=[AssetValuationBackup.model_validate(row) for row in valuations],
+        asset_valuations=[
+            AssetValuationBackup.model_validate(row) for row in valuations
+        ],
         budgets=[BudgetBackup.model_validate(row) for row in budgets],
         goals=[GoalBackup.model_validate(row) for row in goals],
-        goal_contributions=[GoalContributionBackup.model_validate(row) for row in goal_contributions],
-        recurring_transactions=[RecurringTransactionBackup.model_validate(row) for row in recurring_transactions],
-        app_settings=AppSettingsBackup.model_validate(app_settings) if app_settings else AppSettingsBackup(currency="USD"),
+        goal_contributions=[
+            GoalContributionBackup.model_validate(row) for row in goal_contributions
+        ],
+        recurring_transactions=[
+            RecurringTransactionBackup.model_validate(row)
+            for row in recurring_transactions
+        ],
+        receipt_imports=[
+            ReceiptImportBackup.model_validate(row) for row in receipt_imports
+        ],
+        product_category_rules=[
+            ProductCategoryRuleBackup.model_validate(row)
+            for row in product_category_rules
+        ],
+        bank_imports=[BankImportBackup.model_validate(row) for row in bank_imports],
+        merchant_category_rules=[
+            MerchantCategoryRuleBackup.model_validate(row)
+            for row in merchant_category_rules
+        ],
+        bank_product_mappings=[
+            BankProductMappingBackup.model_validate(row)
+            for row in bank_product_mappings
+        ],
+        app_settings=(
+            AppSettingsBackup.model_validate(app_settings)
+            if app_settings
+            else AppSettingsBackup(currency="USD")
+        ),
     )
 
 
@@ -88,59 +146,136 @@ def _validate_references(payload: BackupPayload) -> None:
     category_ids = {row.id for row in payload.categories}
     asset_ids = {row.id for row in payload.assets}
     tag_ids = {row.id for row in payload.tags}
+    transaction_ids = {row.id for row in payload.transactions}
 
     for c in payload.categories:
         if c.parent_id is not None and c.parent_id not in category_ids:
-            raise HTTPException(400, f"Category {c.id} references unknown parent_id {c.parent_id}")
+            raise HTTPException(
+                400, f"Category {c.id} references unknown parent_id {c.parent_id}"
+            )
 
     for t in payload.transactions:
         if t.account_id not in account_ids:
-            raise HTTPException(400, f"Transaction {t.id} references unknown account_id {t.account_id}")
-        if t.transfer_account_id is not None and t.transfer_account_id not in account_ids:
             raise HTTPException(
-                400, f"Transaction {t.id} references unknown transfer_account_id {t.transfer_account_id}"
+                400, f"Transaction {t.id} references unknown account_id {t.account_id}"
+            )
+        if (
+            t.transfer_account_id is not None
+            and t.transfer_account_id not in account_ids
+        ):
+            raise HTTPException(
+                400,
+                f"Transaction {t.id} references unknown transfer_account_id {t.transfer_account_id}",
             )
         if t.category_id is not None and t.category_id not in category_ids:
-            raise HTTPException(400, f"Transaction {t.id} references unknown category_id {t.category_id}")
+            raise HTTPException(
+                400,
+                f"Transaction {t.id} references unknown category_id {t.category_id}",
+            )
         for tag_id in t.tag_ids:
             if tag_id not in tag_ids:
-                raise HTTPException(400, f"Transaction {t.id} references unknown tag_id {tag_id}")
+                raise HTTPException(
+                    400, f"Transaction {t.id} references unknown tag_id {tag_id}"
+                )
 
     for v in payload.asset_valuations:
         if v.asset_id not in asset_ids:
-            raise HTTPException(400, f"Asset valuation {v.id} references unknown asset_id {v.asset_id}")
+            raise HTTPException(
+                400, f"Asset valuation {v.id} references unknown asset_id {v.asset_id}"
+            )
 
     for b in payload.budgets:
         if b.category_id not in category_ids:
-            raise HTTPException(400, f"Budget {b.id} references unknown category_id {b.category_id}")
+            raise HTTPException(
+                400, f"Budget {b.id} references unknown category_id {b.category_id}"
+            )
+
+    for g in payload.goals:
+        if g.linked_account_id is not None and g.linked_account_id not in account_ids:
+            raise HTTPException(
+                400,
+                f"Goal {g.id} references unknown linked_account_id {g.linked_account_id}",
+            )
 
     goal_ids = {row.id for row in payload.goals}
     for c in payload.goal_contributions:
         if c.goal_id not in goal_ids:
-            raise HTTPException(400, f"Goal contribution {c.id} references unknown goal_id {c.goal_id}")
+            raise HTTPException(
+                400, f"Goal contribution {c.id} references unknown goal_id {c.goal_id}"
+            )
+        if c.transaction_id is not None and c.transaction_id not in transaction_ids:
+            raise HTTPException(
+                400,
+                f"Goal contribution {c.id} references unknown transaction_id {c.transaction_id}",
+            )
 
     for r in payload.recurring_transactions:
         if r.account_id not in account_ids:
-            raise HTTPException(400, f"Recurring transaction {r.id} references unknown account_id {r.account_id}")
-        if r.transfer_account_id is not None and r.transfer_account_id not in account_ids:
+            raise HTTPException(
+                400,
+                f"Recurring transaction {r.id} references unknown account_id {r.account_id}",
+            )
+        if (
+            r.transfer_account_id is not None
+            and r.transfer_account_id not in account_ids
+        ):
             raise HTTPException(
                 400,
                 f"Recurring transaction {r.id} references unknown transfer_account_id {r.transfer_account_id}",
             )
         if r.category_id is not None and r.category_id not in category_ids:
-            raise HTTPException(400, f"Recurring transaction {r.id} references unknown category_id {r.category_id}")
+            raise HTTPException(
+                400,
+                f"Recurring transaction {r.id} references unknown category_id {r.category_id}",
+            )
+
+    for row in payload.receipt_imports:
+        if row.account_id not in account_ids:
+            raise HTTPException(
+                400,
+                f"Receipt import {row.id} references unknown account_id {row.account_id}",
+            )
+
+    for row in payload.product_category_rules:
+        if row.category_id not in category_ids:
+            raise HTTPException(
+                400,
+                f"Product category rule {row.id} references unknown category_id {row.category_id}",
+            )
+
+    for row in payload.bank_imports:
+        if row.account_id not in account_ids:
+            raise HTTPException(
+                400,
+                f"Bank import {row.id} references unknown account_id {row.account_id}",
+            )
+
+    for row in payload.merchant_category_rules:
+        if row.category_id not in category_ids:
+            raise HTTPException(
+                400,
+                f"Merchant category rule {row.id} references unknown category_id {row.category_id}",
+            )
+
+    for row in payload.bank_product_mappings:
+        if row.account_id not in account_ids:
+            raise HTTPException(
+                400,
+                f"Bank product mapping {row.id} references unknown account_id {row.account_id}",
+            )
 
 
 async def _reset_sequence(session: AsyncSession, table: str, rows: list) -> None:
     """Bulk-inserting rows with explicit ids doesn't advance the table's
     identity sequence, so the next auto-generated id would collide — bump it
-    to max(id) after a restore. `table` is always one of our five hardcoded
+    to max(id) after a restore. `table` is always one of our hardcoded
     table names, never user input."""
     if not rows:
         return
     max_id = max(row.id for row in rows)
     await session.execute(
-        text(f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), :max_id)"), {"max_id": max_id}
+        text(f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), :max_id)"),
+        {"max_id": max_id},
     )
 
 
@@ -155,15 +290,20 @@ async def restore_backup(session: AsyncSession, payload: BackupPayload) -> None:
     _validate_references(payload)
 
     try:
-        # Children before parents.
+        # Children before parents. Learning/import rows reference accounts
+        # and categories, so wipe them before those parents.
         await session.execute(delete(AssetValuation))
         await session.execute(delete(Budget))
         await session.execute(delete(GoalContribution))
         await session.execute(delete(Goal))
         await session.execute(delete(RecurringTransaction))
+        await session.execute(delete(ProductCategoryRule))
+        await session.execute(delete(MerchantCategoryRule))
+        await session.execute(delete(BankProductMapping))
+        await session.execute(delete(ReceiptImport))
+        await session.execute(delete(BankImport))
         # Deleting transactions cascades transaction_tags rows (ON DELETE
-        # CASCADE) — deleted explicitly here anyway? tags are a separate
-        # table; the association rows go with the transactions.
+        # CASCADE) — tags themselves still need their own delete.
         await session.execute(delete(Transaction))
         await session.execute(delete(Tag))
         await session.execute(delete(Asset))
@@ -174,7 +314,9 @@ async def restore_backup(session: AsyncSession, payload: BackupPayload) -> None:
         # (parent_id points at another row in the same table) — sort
         # top-level categories first so a subcategory's FK is never inserted
         # ahead of the row it points to.
-        categories_in_order = sorted(payload.categories, key=lambda row: row.parent_id is not None)
+        categories_in_order = sorted(
+            payload.categories, key=lambda row: row.parent_id is not None
+        )
 
         session.add_all(Account(**row.model_dump()) for row in payload.accounts)
         session.add_all(Category(**row.model_dump()) for row in categories_in_order)
@@ -191,21 +333,49 @@ async def restore_backup(session: AsyncSession, payload: BackupPayload) -> None:
         # otherwise trigger an implicit lazy-load, which async SQLAlchemy
         # can't do outside an explicit await (MissingGreenlet).
         transactions_by_id = {
-            row.id: Transaction(**row.model_dump(exclude={"tag_ids"}), tags=[]) for row in payload.transactions
+            row.id: Transaction(**row.model_dump(exclude={"tag_ids"}), tags=[])
+            for row in payload.transactions
         }
         session.add_all(transactions_by_id.values())
 
-        session.add_all(AssetValuation(**row.model_dump()) for row in payload.asset_valuations)
+        # Import journals + learning tables need accounts/categories (and
+        # for nothing else) already present — insert after those parents.
+        session.add_all(
+            ReceiptImport(**row.model_dump()) for row in payload.receipt_imports
+        )
+        session.add_all(BankImport(**row.model_dump()) for row in payload.bank_imports)
+        session.add_all(
+            ProductCategoryRule(**row.model_dump())
+            for row in payload.product_category_rules
+        )
+        session.add_all(
+            MerchantCategoryRule(**row.model_dump())
+            for row in payload.merchant_category_rules
+        )
+        session.add_all(
+            BankProductMapping(**row.model_dump())
+            for row in payload.bank_product_mappings
+        )
 
+        session.add_all(
+            AssetValuation(**row.model_dump()) for row in payload.asset_valuations
+        )
         session.add_all(Budget(**row.model_dump()) for row in payload.budgets)
         session.add_all(Goal(**row.model_dump()) for row in payload.goals)
-        session.add_all(GoalContribution(**row.model_dump()) for row in payload.goal_contributions)
-        session.add_all(RecurringTransaction(**row.model_dump()) for row in payload.recurring_transactions)
+        session.add_all(
+            GoalContribution(**row.model_dump()) for row in payload.goal_contributions
+        )
+        session.add_all(
+            RecurringTransaction(**row.model_dump())
+            for row in payload.recurring_transactions
+        )
         await session.flush()
 
         for row in payload.transactions:
             if row.tag_ids:
-                transactions_by_id[row.id].tags = [tags_by_id[tag_id] for tag_id in row.tag_ids]
+                transactions_by_id[row.id].tags = [
+                    tags_by_id[tag_id] for tag_id in row.tag_ids
+                ]
         if any(row.tag_ids for row in payload.transactions):
             await session.flush()
 
@@ -218,7 +388,20 @@ async def restore_backup(session: AsyncSession, payload: BackupPayload) -> None:
         await _reset_sequence(session, "budgets", payload.budgets)
         await _reset_sequence(session, "goals", payload.goals)
         await _reset_sequence(session, "goal_contributions", payload.goal_contributions)
-        await _reset_sequence(session, "recurring_transactions", payload.recurring_transactions)
+        await _reset_sequence(
+            session, "recurring_transactions", payload.recurring_transactions
+        )
+        await _reset_sequence(session, "receipt_imports", payload.receipt_imports)
+        await _reset_sequence(
+            session, "product_category_rules", payload.product_category_rules
+        )
+        await _reset_sequence(session, "bank_imports", payload.bank_imports)
+        await _reset_sequence(
+            session, "merchant_category_rules", payload.merchant_category_rules
+        )
+        await _reset_sequence(
+            session, "bank_product_mappings", payload.bank_product_mappings
+        )
 
         # Singleton row — updated in place, not deleted/recreated (no
         # sequence to reset, id is always 1).
