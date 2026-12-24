@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     # Comma-separated list of origins allowed to call the API (frontend dev server, etc.)
     cors_origins: str = "*"
 
+    # proverkacheka.com — Russian fiscal receipt lookup (QR / FN·FD·FP).
+    # Empty token disables the feature; GET /api/receipts/status reports configured=false.
+    proverkacheka_token: str = ""
+    proverkacheka_url: str = "https://proverkacheka.com/api/v1/check/get"
+
     @property
     def database_url(self) -> str:
         return (

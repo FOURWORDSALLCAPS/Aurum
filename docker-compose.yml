@@ -25,6 +25,8 @@ services:
       AURUM_POSTGRES_PORT: 5432
       AURUM_CORS_ORIGINS: ${AURUM_CORS_ORIGINS:-*}
       AURUM_DEFAULT_CURRENCY: ${AURUM_DEFAULT_CURRENCY:-USD}
+      AURUM_PROVERKACHEKA_TOKEN: ${AURUM_PROVERKACHEKA_TOKEN:-}
+      AURUM_PROVERKACHEKA_URL: ${AURUM_PROVERKACHEKA_URL:-https://proverkacheka.com/api/v1/check/get}
     depends_on:
       db:
         condition: service_healthy

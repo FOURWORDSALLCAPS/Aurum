@@ -16,6 +16,8 @@ interface CategoryFormModalProps {
   // Preselects kind for a new category — irrelevant once editing, since kind
   // can't change after creation (see backend CategoryUpdate schema).
   defaultKind: CategoryKind;
+  // Optional hook for flows that need the freshly created category (e.g. receipt import).
+  onCreated?: (category: Category) => void;
 }
 
 const KINDS: CategoryKind[] = ["expense", "income"];
@@ -24,7 +26,7 @@ function emptyForm(kind: CategoryKind) {
   return { name: "", kind, icon: "wallet", color: "#2a78d6", parent_id: "" };
 }
 
-export function CategoryFormModal({ open, onClose, category, defaultKind }: CategoryFormModalProps) {
+export function CategoryFormModal({ open, onClose, category, defaultKind, onCreated }: CategoryFormModalProps) {
   const { t } = useTranslation();
   const { data: allCategories } = useCategories();
   const createCategory = useCreateCategory();
@@ -71,7 +73,8 @@ export function CategoryFormModal({ open, onClose, category, defaultKind }: Cate
           input: { name: form.name, icon: form.icon, color: form.color, parent_id },
         });
       } else {
-        await createCategory.mutateAsync({ name: form.name, kind: form.kind, icon: form.icon, color: form.color, parent_id });
+        const created = await createCategory.mutateAsync({ name: form.name, kind: form.kind, icon: form.icon, color: form.color, parent_id });
+        onCreated?.(created);
       }
       onClose();
     } catch {

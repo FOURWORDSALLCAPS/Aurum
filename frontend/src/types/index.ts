@@ -411,3 +411,66 @@ export interface AppSettings {
   app_version: string;
 }
 
+/** Russian fiscal receipt import (proverkacheka.com). */
+export interface ReceiptStatus {
+  configured: boolean;
+}
+
+export interface ReceiptFiscalFields {
+  fn: string;
+  fd: string;
+  fp: string;
+  t: string;
+  s: string;
+  n: string;
+}
+
+export interface ReceiptItem {
+  id: number;
+  name: string;
+  amount: string;
+  quantity: string;
+}
+
+export interface ReceiptSuggestion {
+  item_id: number;
+  category_id: number | null;
+  source: string;
+}
+
+export interface ReceiptFetchInput {
+  qrraw?: string | null;
+  fiscal?: ReceiptFiscalFields | null;
+}
+
+export interface ReceiptFetchResult {
+  merchant: string | null;
+  date: string;
+  total: string;
+  fiscal: ReceiptFiscalFields;
+  items: ReceiptItem[];
+  suggestions: ReceiptSuggestion[];
+  already_imported: boolean;
+}
+
+export interface ReceiptCommitItem {
+  name: string;
+  amount: string;
+  quantity: string;
+  category_id: number;
+}
+
+export interface ReceiptCommitInput {
+  account_id: number;
+  merchant?: string | null;
+  date: string;
+  total: string;
+  fiscal: ReceiptFiscalFields;
+  items: ReceiptCommitItem[];
+}
+
+export interface ReceiptCommitResult {
+  created: number;
+  receipt_import_id: number;
+}
+

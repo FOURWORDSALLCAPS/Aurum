@@ -16,6 +16,8 @@ from app.models import (  # noqa: F401 — registers metadata
     Category,
     Goal,
     GoalContribution,
+    ProductCategoryRule,
+    ReceiptImport,
     RecurringTransaction,
     Tag,
     Transaction,

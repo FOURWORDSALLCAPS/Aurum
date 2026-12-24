@@ -60,6 +60,9 @@ Aurum treats your financial life as a **system**, not a spreadsheet.
 ### 💰 Cash Flow & Transactions
 Log income, expenses, and transfers across as many accounts as you want, organized into categories (with one level of subcategories) plus free-form tags, and searchable. Already have history elsewhere? Import a bank's CSV export in a guided 3-step wizard instead of typing every line by hand. A dedicated Cash Flow view charts income vs. expense month by month.
 
+### 🧾 Russian Receipt Import
+Scan a fiscal receipt QR (or paste the QR string / enter FN·FD·FP) — Aurum fetches line items via [proverkacheka.com](https://proverkacheka.com), suggests categories from learned rules and heuristics, and asks you to create a category when it doesn't know where an item belongs. Each line becomes its own expense transaction. Set `AURUM_PROVERKACHEKA_TOKEN` in `.env` (token from your proverkacheka personal cabinet).
+
 ### 📈 Net Worth Engine
 A live net worth timeline (30 days to all-time) aggregating cash and every manually tracked asset — investments, crypto, real estate, vehicles, precious metals — into one number, with a full breakdown by asset class, by how each asset behaves (income / neutral / drain), and by risk level.
 

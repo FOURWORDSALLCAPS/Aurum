@@ -136,6 +136,61 @@ const ru = {
 
   "transactions.addButton": "Добавить",
   "transactions.importButton": "Импорт CSV",
+  "transactions.receiptButton": "Чек",
+  "transactions.receipt.alreadyImportedBanner":
+    "Этот чек уже в системе — повторно сохранить нельзя. Отсканируйте другой или вернитесь к списку.",
+  "transactions.receipt.title": "Импорт чека РФ",
+  "transactions.receipt.back": "К транзакциям",
+  "transactions.receipt.stepScan": "Шаг 1 · Скан",
+  "transactions.receipt.stepReview": "Шаг 2 · Категории",
+  "transactions.receipt.accountLabel": "Счёт списания",
+  "transactions.receipt.pickAccount": "Выберите счёт…",
+  "transactions.receipt.pickAccountFirst":
+    "Сначала выберите счёт — на него запишутся все позиции.",
+  "transactions.receipt.modeCamera": "Камера",
+  "transactions.receipt.modePaste": "Строка QR",
+  "transactions.receipt.modeManual": "Реквизиты",
+  "transactions.receipt.scanTitle": "Наведите камеру на QR чека",
+  "transactions.receipt.cameraError":
+    "Не удалось открыть камеру. Разрешите доступ или введите QR вручную.",
+  "transactions.receipt.qrrawLabel": "Строка из QR-кода",
+  "transactions.receipt.fetchButton": "Загрузить чек",
+  "transactions.receipt.fetchError":
+    "Не удалось получить чек. Проверьте данные и токен API.",
+  "transactions.receipt.notFiscalQr":
+    "Это не QR фискального чека (нужны fn и fp).",
+  "transactions.receipt.fn": "ФН",
+  "transactions.receipt.fd": "ФД",
+  "transactions.receipt.fp": "ФП",
+  "transactions.receipt.t": "Дата и время (t)",
+  "transactions.receipt.s": "Сумма (s)",
+  "transactions.receipt.n": "Тип операции (n)",
+  "transactions.receipt.merchant": "Магазин",
+  "transactions.receipt.date": "Дата",
+  "transactions.receipt.total": "Итого",
+  "transactions.receipt.alreadyImported":
+    "Этот чек уже был импортирован ранее.",
+  "transactions.receipt.needCategories":
+    "Осталось назначить категории: {{count}}. Без категории позиция не сохранится.",
+  "transactions.receipt.pickCategory": "Выберите категорию…",
+  "transactions.receipt.pickCategoryTitle": "Категория",
+  "transactions.receipt.categorySearchPlaceholder": "Поиск категории…",
+  "transactions.receipt.categorySearchEmpty": "Ничего не найдено",
+  "transactions.receipt.createCategory": "Создать категорию",
+  "transactions.receipt.startOver": "Начать заново",
+  "transactions.receipt.commitButton": "Сохранить {{count}} позиций",
+  "transactions.receipt.commitError": "Не удалось сохранить чек.",
+  "transactions.receipt.commitSuccess":
+    "Готово — добавлено транзакций: {{count}}.",
+  "transactions.receipt.scanAnother": "Сканировать ещё",
+  "transactions.receipt.notConfigured": "Импорт чеков не настроен.",
+  "transactions.receipt.notConfiguredHint":
+    "Добавьте AURUM_PROVERKACHEKA_TOKEN в .env (токен из кабинета proverkacheka.com) и перезапустите backend.",
+  "settings.receiptsTitle": "Импорт чеков РФ",
+  "settings.receiptsConfigured":
+    "Токен proverkacheka.com задан — можно сканировать чеки.",
+  "settings.receiptsNotConfigured":
+    "Токен не задан. Укажите AURUM_PROVERKACHEKA_TOKEN в окружении сервера.",
   "transactions.import.title": "Импорт транзакций из CSV",
   "transactions.import.accountLabel": "Счёт для импорта",
   "transactions.import.accountHint": "Все транзакции из файла будут добавлены на этот счёт.",
@@ -557,6 +612,59 @@ const en: Record<keyof typeof ru, string> = {
 
   "transactions.addButton": "Add",
   "transactions.importButton": "Import CSV",
+  "transactions.receiptButton": "Receipt",
+  "transactions.receipt.alreadyImportedBanner":
+    "This receipt is already in the system — it cannot be saved again. Scan another or go back to the list.",
+  "transactions.receipt.title": "Import Russian receipt",
+  "transactions.receipt.back": "Back to transactions",
+  "transactions.receipt.stepScan": "Step 1 · Scan",
+  "transactions.receipt.stepReview": "Step 2 · Categories",
+  "transactions.receipt.accountLabel": "Debit account",
+  "transactions.receipt.pickAccount": "Choose an account…",
+  "transactions.receipt.pickAccountFirst":
+    "Pick an account first — every line item will be posted there.",
+  "transactions.receipt.modeCamera": "Camera",
+  "transactions.receipt.modePaste": "QR string",
+  "transactions.receipt.modeManual": "Manual fields",
+  "transactions.receipt.scanTitle": "Point the camera at the receipt QR",
+  "transactions.receipt.cameraError":
+    "Could not open the camera. Allow access or paste the QR string instead.",
+  "transactions.receipt.qrrawLabel": "Raw QR payload",
+  "transactions.receipt.fetchButton": "Fetch receipt",
+  "transactions.receipt.fetchError":
+    "Could not fetch the receipt. Check the data and API token.",
+  "transactions.receipt.notFiscalQr":
+    "Not a fiscal receipt QR (fn and fp are required).",
+  "transactions.receipt.fn": "FN",
+  "transactions.receipt.fd": "FD",
+  "transactions.receipt.fp": "FP",
+  "transactions.receipt.t": "Date & time (t)",
+  "transactions.receipt.s": "Total (s)",
+  "transactions.receipt.n": "Operation type (n)",
+  "transactions.receipt.merchant": "Merchant",
+  "transactions.receipt.date": "Date",
+  "transactions.receipt.total": "Total",
+  "transactions.receipt.alreadyImported": "This receipt was already imported.",
+  "transactions.receipt.needCategories":
+    "Categories still needed: {{count}}. Items without a category cannot be saved.",
+  "transactions.receipt.pickCategory": "Choose a category…",
+  "transactions.receipt.pickCategoryTitle": "Category",
+  "transactions.receipt.categorySearchPlaceholder": "Search categories…",
+  "transactions.receipt.categorySearchEmpty": "Nothing found",
+  "transactions.receipt.createCategory": "Create category",
+  "transactions.receipt.startOver": "Start over",
+  "transactions.receipt.commitButton": "Save {{count}} items",
+  "transactions.receipt.commitError": "Could not save the receipt.",
+  "transactions.receipt.commitSuccess": "Done — {{count}} transactions added.",
+  "transactions.receipt.scanAnother": "Scan another",
+  "transactions.receipt.notConfigured": "Receipt import is not configured.",
+  "transactions.receipt.notConfiguredHint":
+    "Set AURUM_PROVERKACHEKA_TOKEN in .env (token from proverkacheka.com) and restart the backend.",
+  "settings.receiptsTitle": "Russian receipt import",
+  "settings.receiptsConfigured":
+    "proverkacheka.com token is set — you can scan receipts.",
+  "settings.receiptsNotConfigured":
+    "Token is not set. Add AURUM_PROVERKACHEKA_TOKEN to the server environment.",
   "transactions.import.title": "Import transactions from CSV",
   "transactions.import.accountLabel": "Account to import into",
   "transactions.import.accountHint": "Every transaction from the file will be added to this account.",
